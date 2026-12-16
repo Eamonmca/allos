@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
+
+GeneSymbols = str | Mapping[str, str] | pd.Series
 
 
 def _check_counts(matrix) -> None:
@@ -79,11 +83,52 @@ def _frame_values(counts: pd.DataFrame):
     return counts.to_numpy()
 
 
+def _set_gene_symbols(var: pd.DataFrame, source: GeneSymbols | None) -> None:
+    """Resolve symbols on the copied transcript table, without guessing from gene IDs."""
+    if source is None:
+        source = "gene_symbol"
+    if isinstance(source, str):
+        if source not in var:
+            raise ValueError(
+                f"Missing var[{source!r}]. Provide var['gene_symbol'] or pass gene_symbols= "
+                "with a symbol column name or a transcript-to-symbol mapping."
+            )
+        symbols = var[source]
+    elif isinstance(source, (Mapping, pd.Series)):
+        symbols = source if isinstance(source, pd.Series) else pd.Series(source)
+        if not symbols.index.is_unique:
+            raise ValueError("gene_symbols must have one entry per transcript ID.")
+        symbols = symbols.reindex(var.index)
+    else:
+        raise TypeError("gene_symbols must be a column name, mapping or transcript-indexed Series.")
+
+    invalid = symbols.astype(object).map(lambda x: not isinstance(x, str) or not x.strip())
+    if invalid.any():
+        examples = ", ".join(var.index[invalid][:3])
+        raise ValueError(
+            f"Missing or invalid gene_symbol for {invalid.sum()} transcript(s): {examples}"
+        )
+    if symbols.str.fullmatch(r"ENS[A-Z]*[GT]\d{11}(?:\.\d+)?").any():
+        raise ValueError(
+            "Found Ensembl IDs where symbols are required. Pass a gene_symbols mapping."
+        )
+    if isinstance(source, str) and source == "gene_symbol":
+        return
+    if "gene_symbol" in var and not var["gene_symbol"].astype(object).equals(
+        symbols.astype(object)
+    ):
+        raise ValueError("Supplied gene_symbols conflict with var['gene_symbol'].")
+    var["gene_symbol"] = symbols
+    if isinstance(source, str):
+        del var[source]
+
+
 def from_counts(
     counts: pd.DataFrame | np.ndarray | sparse.spmatrix | sparse.sparray,
     *,
     obs: pd.DataFrame | None = None,
     var: pd.DataFrame | None = None,
+    gene_symbols: GeneSymbols | None = None,
     sample: str | None = None,
 ) -> ad.AnnData:
     """Build a transcript-level AnnData from unnormalised counts.
@@ -97,8 +142,13 @@ def from_counts(
     obs
         Cell, spot or sample metadata, indexed by observation ID.
     var
-        Transcript metadata, indexed by unique transcript ID. Version suffixes
-        and any supplied gene identifiers or symbols are preserved.
+        Transcript metadata indexed by unique transcript ID, including version
+        suffixes. Each transcript needs a nonempty symbol in ``gene_symbol``
+        or via ``gene_symbols``. Stable gene IDs in ``gene_id`` are optional.
+    gene_symbols
+        Column to rename to ``gene_symbol``, or a mapping or Series from exact
+        transcript IDs to symbols. For older symbol columns, use
+        ``gene_symbols="gene_id"`` only if that column contains names.
     sample
         Optional library label for every observation. Conflicting labels raise
         an error. Original observation IDs are preserved.
@@ -110,10 +160,10 @@ def from_counts(
         the working matrix ``.X`` leaves the counts layer intact. Input values
         must be finite, nonnegative whole counts.
     """
-    return _build(counts, obs=obs, var=var, sample=sample)
+    return _build(counts, obs=obs, var=var, gene_symbols=gene_symbols, sample=sample)
 
 
-def _build(counts, *, obs, var, sample, working=None):
+def _build(counts, *, obs, var, gene_symbols, sample, working=None):
     """Keep the original counts and the working matrix independent."""
     if not isinstance(counts, (pd.DataFrame, np.ndarray)) and not sparse.issparse(counts):
         raise TypeError("Pass a pandas DataFrame, NumPy array or SciPy sparse matrix.")
@@ -124,6 +174,7 @@ def _build(counts, *, obs, var, sample, working=None):
     transcripts = _metadata(var, counts.columns if labelled else None, "var")
     if (len(cells), len(transcripts)) != counts.shape:
         raise ValueError("Counts must have shape (len(obs), len(var)). Check the orientation.")
+    _set_gene_symbols(transcripts, gene_symbols)
     if sample is not None:
         if not isinstance(sample, str) or not sample.strip():
             raise ValueError("sample must be a nonempty string.")

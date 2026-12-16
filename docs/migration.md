@@ -36,17 +36,18 @@ A missing or invalid requested source raises an error. When several matrices are
 
 ### New matrices and pipeline files
 
-`al.io.from_counts(counts, obs=cells, var=transcripts)` accepts a labelled DataFrame or a NumPy or SciPy matrix. For a DataFrame, the count labels determine order and the metadata must match exactly. For unlabelled matrices, supply indexed metadata in matrix order. Keep transcript versions and novel IDs. A gene map is optional at import. Symbols and stable gene IDs have distinct meanings.
+`al.io.from_counts(counts, obs=cells, var=transcripts)` accepts a labelled DataFrame or a NumPy or SciPy matrix. For a DataFrame, the count labels determine order and the metadata must match exactly. For unlabelled matrices, supply indexed metadata in matrix order. Keep transcript versions and novel IDs. Every transcript needs a symbol in `.var["gene_symbol"]`. Stable gene IDs in `.var["gene_id"]` are optional. If a legacy `gene_id` column contains symbols, pass `gene_symbols="gene_id"` at import.
 
 For a small long table with one entry per cell and transcript, use the following conversion only if the source omits pairs with zero counts. For larger inputs prefer sparse matrices.
 
 ```python
 assert table["count"].notna().all()
 counts = table.pivot(index="cell", columns="transcript_id", values="count").fillna(0)
-ready = al.io.from_counts(counts)
+symbols = table[["transcript_id", "gene_symbol"]].drop_duplicates().set_index("transcript_id")
+ready = al.io.from_counts(counts, gene_symbols=symbols["gene_symbol"])
 ```
 
-Each file reader takes a path and an optional `sample=` label. The readers preserve observation IDs and initialise independent `.X` and `.layers["counts"]` matrices. Inputs must be finite, nonnegative whole counts. Whole-valued floats such as 3.0 are accepted. Fractional estimates, including some bambu and IsoQuant outputs, are rejected without rounding. Avoid TPM, CPM and log expression.
+Each file reader takes a path and an optional `sample=` label. Use `gene_symbols=` with a dictionary or Series keyed by exact transcript ID when the file lacks symbols. SiCeLoRe uses `geneId` for symbols by default. The readers preserve observation IDs and initialise independent `.X` and `.layers["counts"]` matrices. Inputs must be finite, nonnegative whole counts. Whole-valued floats such as 3.0 are accepted. Fractional estimates, including some bambu and IsoQuant outputs, are rejected without rounding. Avoid TPM, CPM and log expression.
 
 | Reader | Input and output conventions |
 | --- | --- |

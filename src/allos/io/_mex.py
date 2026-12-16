@@ -9,7 +9,7 @@ from anndata import AnnData
 from scipy.io import mminfo, mmread
 from scipy.sparse import csr_matrix
 
-from ._core import _check_counts, from_counts
+from ._core import GeneSymbols, _check_counts, from_counts
 
 
 def _resolve(path: Path) -> Path:
@@ -63,7 +63,9 @@ def _check_name(name: str) -> None:
         raise ValueError("Expected raw transcript counts. Rejecting gene or normalized output.")
 
 
-def read_wf_single_cell(path: str | Path, *, sample: str | None = None) -> AnnData:
+def read_wf_single_cell(
+    path: str | Path, *, sample: str | None = None, gene_symbols: GeneSymbols | None = None
+) -> AnnData:
     """Read one wf-single-cell raw transcript MEX folder as cells × transcripts.
 
     Parameters
@@ -74,6 +76,9 @@ def read_wf_single_cell(path: str | Path, *, sample: str | None = None) -> AnnDa
         type says "Gene Expression". Numbers alone cannot establish provenance.
     sample
         Optional sample label stored in obs["sample"]. Barcode suffixes are kept.
+    gene_symbols
+        Mapping or Series keyed by the resolved transcript IDs, including
+        versions. A column name can be supplied if it contains gene symbols.
 
     Returns
     -------
@@ -81,7 +86,8 @@ def read_wf_single_cell(path: str | Path, *, sample: str | None = None) -> AnnDa
         Sparse counts with barcodes in obs_names and obs["barcode"]. The first
         feature column supplies var_names unless it is an ONT placeholder such
         as unknown_00000, in which case the second column supplies that ID.
-        Original feature columns remain in var. No gene mapping is inferred.
+        No gene mapping is inferred. A selected symbol column is renamed
+        to gene_symbol and the other feature columns remain in var.
     """
     folder = Path(path)
     _check_name(folder.name)
@@ -91,7 +97,12 @@ def read_wf_single_cell(path: str | Path, *, sample: str | None = None) -> AnnDa
     if placeholders.any():
         if "feature_name" not in var:
             raise ValueError("Placeholder feature IDs require transcript names in column two")
+        if isinstance(gene_symbols, str):
+            raise ValueError(
+                "Column two supplies transcript IDs for ONT placeholders. "
+                "Pass a gene_symbols mapping keyed by those transcript IDs."
+            )
         ids = ids.mask(placeholders, var["feature_name"])
     var.index = pd.Index(ids.array)
     obs = pd.DataFrame({"barcode": names}, index=names)
-    return from_counts(counts, obs=obs, var=var, sample=sample)
+    return from_counts(counts, obs=obs, var=var, sample=sample, gene_symbols=gene_symbols)

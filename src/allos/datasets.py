@@ -29,11 +29,14 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
         Sparse counts in ``.layers["counts"]``, an independent copy in ``.X``,
         full-resolution (x, y) pixel coordinates in
         ``.obsm["spatial"]``, versioned transcript IDs in ``.var_names`` and
-        gene symbols in ``.var["geneId"]``. In the full section, counts without
+        gene symbols in ``.var["gene_symbol"]``. In the full section, counts without
         an isoform assignment are stored by gene in ``.obsm["unassigned"]``.
     """
     if not full_section:
-        return from_anndata(ad.read_h5ad(_MOUSE / "spatial.h5ad"))
+        data = ad.read_h5ad(_MOUSE / "spatial.h5ad")
+        # The original file repeats its transcript index as a column.
+        del data.var["transcriptId"]
+        return from_anndata(data, gene_symbols="geneId")
 
     folder = _MOUSE / "cbs1"
     data = read_sicelore(folder / "CBS1_isomatrix.txt.gz")

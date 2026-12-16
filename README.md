@@ -22,6 +22,8 @@ ready = al.io.from_anndata(adata)
 counts = ready.layers["counts"]
 ```
 
+Each transcript needs a unique ID in `.var_names` and a symbol in `.var["gene_symbol"]`. For older objects where `gene_id` contains symbols such as `Myl6`, use `al.io.from_anndata(adata, gene_symbols="gene_id")`.
+
 Allos uses a layer named `counts` if present. For older objects with just `.X`, Allos checks those values and makes an independent copy. If your counts are in a different layer, specify its name with `layer="umi"`. You can normalise `ready.X` while keeping the count layer unchanged. The [count tutorial](docs/tutorials/03_count_input.ipynb) demonstrates both cases without downloading data.
 
 ### Start from a matrix or a pipeline output
@@ -30,11 +32,11 @@ Allos uses a layer named `counts` if present. For older objects with just `.X`, 
 | --- | --- |
 | Cells or spots × transcripts | `al.io.from_counts(counts, obs=cells, var=transcripts)` |
 | SiCeLoRe isomatrix | `al.io.read_sicelore("sample.tsv.gz", sample="s190")` |
-| IsoQuant transcript counts | `al.io.read_isoquant("sample.transcript_counts.tsv", sample="s1")` |
-| Oxford Nanopore raw transcript MEX | `al.io.read_wf_single_cell("s1.transcript_raw_feature_bc_matrix/")` |
-| FLAMES | `al.io.read_flames("transcript_count.csv.gz")` |
+| IsoQuant transcript counts | `al.io.read_isoquant("sample.transcript_counts.tsv", sample="s1", gene_symbols=symbols)` |
+| Oxford Nanopore raw transcript MEX | `al.io.read_wf_single_cell("s1.transcript_raw_feature_bc_matrix/", gene_symbols=symbols)` |
+| FLAMES | `al.io.read_flames("transcript_count.csv.gz", gene_symbols=symbols)` |
 
-Rows are observations and columns are transcripts in the returned AnnData. Use unnormalised whole counts. See the [input formats and limitations](docs/migration.md#2-count-input).
+Here `symbols` is a dictionary or pandas Series mapping transcript IDs to gene symbols. Rows are observations and columns are transcripts in the returned AnnData. Use unnormalised whole counts. See the [input formats and limitations](docs/migration.md#2-count-input).
 
 ## Try the datasets
 
@@ -46,7 +48,7 @@ gtf = al.datasets.mouse_gtf()
 bam, cells = al.datasets.mouse_bam()
 
 print(adata.shape)  # (120, 19)
-print(adata.var["geneId"].unique())
+print(adata.var["gene_symbol"].unique())
 print(cells["cell_type"].value_counts())
 ```
 
@@ -58,7 +60,7 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
 
-The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions. The spatial file retains its original `geneId` and `transcriptId` columns, with gene symbols in `geneId`.
+The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
 
 ## Spatial isoform counts
 

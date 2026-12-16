@@ -22,7 +22,7 @@ def test_spatial_counts_and_coordinates():
     assert sparse.issparse(adata.X)
     assert adata.X.min() >= 0
     assert adata.X.sum() == 1847
-    totals = adata.to_df().sum().groupby(adata.var["geneId"], observed=True).sum()
+    totals = adata.to_df().sum().groupby(adata.var["gene_symbol"], observed=True).sum()
     assert totals.to_dict() == {"Bin1": 33, "Clta": 393, "Mbp": 1072, "Snap25": 349}
 
 
@@ -40,9 +40,9 @@ def test_spatial_transcripts_match_gtf():
 
     adata = al.datasets.mouse_spatial()
     assert adata.var_names.str.fullmatch(r"ENSMUST\d+\.\d+").all()
-    assert adata.var_names.tolist() == adata.var["transcriptId"].tolist()
+    assert adata.var.columns.tolist() == ["gene_symbol"]
     assert set(models.values()) == {"Bin1", "Clta", "Mbp", "Myl6", "Pkm", "Snap25"}
-    assert {tid: models[tid] for tid in adata.var_names} == adata.var["geneId"].to_dict()
+    assert {tid: models[tid] for tid in adata.var_names} == adata.var["gene_symbol"].to_dict()
 
 
 def test_indexed_bam_matches_cell_labels():
@@ -80,14 +80,15 @@ def test_full_section_matches_public_counts_and_coordinates():
     adata = al.datasets.mouse_spatial(full_section=True)
     assert adata.shape == (2560, 50)
     assert adata.obs_names.is_unique and adata.var_names.is_unique
-    assert adata.var_names.tolist() == adata.var["transcriptId"].tolist()
+    assert adata.var["gene_symbol"].eq("Myl6").sum() == 10
+    assert adata.var["gene_symbol"].eq("Clta").sum() == 5
     assert adata.var_names.str.fullmatch(r"ENSMUST\d+\.\d+").all()
     assert sparse.isspmatrix_csr(adata.X)
     assert np.issubdtype(adata.X.dtype, np.integer)
     assert adata.X.min() == 0 and adata.X.nnz == 21351
     assert (adata.X.sum(axis=1) == 0).sum() == 9
     totals = pd.Series(np.asarray(adata.X.sum(axis=0)).ravel(), index=adata.var_names)
-    assert totals.groupby(adata.var["geneId"], observed=True).sum().to_dict() == {
+    assert totals.groupby(adata.var["gene_symbol"], observed=True).sum().to_dict() == {
         "Bin1": 795,
         "Clta": 7900,
         "Gnas": 23096,
@@ -117,7 +118,7 @@ def test_full_section_recovers_every_spot_in_the_small_example():
     subset = full[barcodes, small.var_names]
     np.testing.assert_array_equal(subset.obsm["spatial"], small.obsm["spatial"])
     np.testing.assert_array_equal(subset.X.toarray(), small.X.toarray())
-    np.testing.assert_array_equal(subset.var["geneId"], small.var["geneId"])
+    np.testing.assert_array_equal(subset.var["gene_symbol"], small.var["gene_symbol"])
 
 
 def test_full_section_h5ad_round_trip(tmp_path):

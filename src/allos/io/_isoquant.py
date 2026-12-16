@@ -10,44 +10,47 @@ import pandas as pd
 from anndata import AnnData
 from scipy.sparse import csr_matrix, vstack
 
-from ._core import _check_counts, from_counts
+from ._core import GeneSymbols, _check_counts, from_counts
 from ._mex import _check_name, _mex
 from ._tables import _BLOCK_VALUES, _count_block, _integer
 
 
-def _from_isoquant(matrix, groups, features, sample):
+def _from_isoquant(matrix, groups, var, sample, gene_symbols):
     """Split summary rows after validating the full observation-by-feature matrix."""
-    features = pd.Index(features)
+    features = var.index
     if not features.is_unique or (features.str.strip() == "").any():
         raise ValueError("IsoQuant feature IDs must be nonempty and unique.")
     summary = features.str.startswith("__")
     if summary.all():
         raise ValueError("IsoQuant table has no transcript counts.")
     obs = pd.DataFrame(index=pd.Index(groups))
-    var = pd.DataFrame(index=features[~summary])
     if not summary.any():
-        return from_counts(matrix, obs=obs, var=var, sample=sample)
+        return from_counts(matrix, obs=obs, var=var, sample=sample, gene_symbols=gene_symbols)
 
     totals = matrix[:, summary].toarray()
     _check_counts(totals)
-    adata = from_counts(matrix[:, ~summary], obs=obs, var=var, sample=sample)
+    adata = from_counts(
+        matrix[:, ~summary],
+        obs=obs,
+        var=var.loc[~summary],
+        sample=sample,
+        gene_symbols=gene_symbols,
+    )
     adata.obsm["summary"] = pd.DataFrame(totals, index=adata.obs_names, columns=features[summary])
     return adata
 
 
-def _read_isoquant_mtx(path: str | Path, *, sample: str | None = None) -> AnnData:
+def _read_isoquant_mtx(
+    path: Path, *, sample: str | None, gene_symbols: GeneSymbols | None
+) -> AnnData:
     """Read PREFIX.matrix.mtx and matching feature and group tables."""
-    path = Path(path)
     _check_name(path.name)
     stem = path.name.removesuffix(".gz")
     if not stem.endswith(".matrix.mtx"):
         raise ValueError("Expected an IsoQuant PREFIX.matrix.mtx or PREFIX.matrix.mtx.gz file")
     counts, groups, features = _mex(path, stem.removesuffix("matrix.mtx"))
-    ids = pd.Index(features["feature_id"].array)
-    adata = _from_isoquant(counts, groups, ids, sample)
-    if "feature_name" in features:
-        adata.var["feature_name"] = features.set_index("feature_id")["feature_name"]
-    return adata
+    var = features.set_index("feature_id").rename_axis(None).filter(items=["feature_name"])
+    return _from_isoquant(counts, groups, var, sample, gene_symbols)
 
 
 def _linear_counts(reader):
@@ -80,7 +83,9 @@ def _wide_counts(reader, groups):
     return vstack(blocks, format="csr").T.tocsr(), groups, features
 
 
-def read_isoquant(path: str | Path, *, sample: str | None = None) -> AnnData:
+def read_isoquant(
+    path: str | Path, *, sample: str | None = None, gene_symbols: GeneSymbols | None = None
+) -> AnnData:
     """Read raw IsoQuant transcript counts into a sparse AnnData object.
 
     Parameters
@@ -93,6 +98,10 @@ def read_isoquant(path: str | Path, *, sample: str | None = None) -> AnnData:
     sample
         Optional label for ``.obs["sample"]``. For an ungrouped count column,
         also use it as the observation name (default ``"sample"``).
+    gene_symbols
+        Mapping or Series from exact transcript IDs to gene symbols. Omit
+        summary rows. For MEX files, pass ``"feature_name"`` only if that
+        column contains gene symbols.
 
     Returns
     -------
@@ -102,7 +111,7 @@ def read_isoquant(path: str | Path, *, sample: str | None = None) -> AnnData:
     """
     path = Path(path)
     if path.name.endswith((".matrix.mtx", ".matrix.mtx.gz")):
-        return _read_isoquant_mtx(path, sample=sample)
+        return _read_isoquant_mtx(path, sample=sample, gene_symbols=gene_symbols)
 
     kind = path.name.lower().removesuffix(".gz").removesuffix(".tsv").removesuffix(".linear")
     _check_name(kind)
@@ -127,4 +136,4 @@ def read_isoquant(path: str | Path, *, sample: str | None = None) -> AnnData:
             if groups == ["count"]:
                 groups = [sample if sample is not None else "sample"]
             matrix, groups, features = _wide_counts(reader, groups)
-    return _from_isoquant(matrix, groups, features, sample)
+    return _from_isoquant(matrix, groups, pd.DataFrame(index=features), sample, gene_symbols)

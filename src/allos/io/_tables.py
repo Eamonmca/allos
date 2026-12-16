@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ._core import _check_counts, from_counts
+from ._core import GeneSymbols, _check_counts, from_counts
 
 _BLOCK_VALUES = 250_000
 
@@ -71,26 +71,41 @@ def _read_table(path, *, delimiter, fields):
     return counts, obs, var
 
 
-def read_sicelore(path: str | Path, *, sample: str | None = None) -> ad.AnnData:
+def read_sicelore(
+    path: str | Path, *, sample: str | None = None, gene_symbols: GeneSymbols | None = None
+) -> ad.AnnData:
     """Read a plain or gzipped SiCeLoRe isomatrix with cells in columns.
 
     The tab-separated header starts with ``geneId``, ``transcriptId`` and optionally
-    ``nbExons``. These fields are kept in ``.var``. The original barcodes are both
-    the observation names and ``.obs["barcode"]``. Supply ``sample`` to label the library.
+    ``nbExons``. By default, ``geneId`` supplies gene symbols and ``transcriptId``
+    supplies the index. If ``geneId`` holds stable IDs, pass a transcript-to-symbol
+    mapping in ``gene_symbols`` to retain those IDs as ``gene_id``. Supply ``sample``
+    to label the library.
 
     When ``undef`` rows occur, their counts are summed by gene and stored as a
     sparse matrix in ``.obsm["unassigned"]``. Its columns follow the first-seen
     gene order in ``.uns["unassigned_genes"]``. Only assigned transcripts enter ``.X``.
     """
     counts, obs, var = _read_table(path, delimiter="\t", fields=["geneId", "transcriptId"])
-    var = var.set_index("transcriptId", drop=False).rename_axis(None)
+    var = var.set_index("transcriptId").rename_axis(None)
     unassigned = var.index == "undef"
-    if not unassigned.any():
-        return from_counts(counts, obs=obs, var=var, sample=sample)
-
     genes = var.loc[unassigned, "geneId"]
     if genes.str.strip().eq("").any():
         raise ValueError("Every undef row needs a geneId")
+    if gene_symbols is None:
+        gene_symbols = "geneId"
+    elif not isinstance(gene_symbols, str):
+        var = var.rename(columns={"geneId": "gene_id"})
+    if not unassigned.any():
+        return from_counts(counts, obs=obs, var=var, sample=sample, gene_symbols=gene_symbols)
+
+    adata = from_counts(
+        counts[:, ~unassigned],
+        obs=obs,
+        var=var.loc[~unassigned],
+        sample=sample,
+        gene_symbols=gene_symbols,
+    )
     codes, labels = pd.factorize(genes, sort=False)
     other = counts[:, unassigned]
     if len(codes) != len(labels):
@@ -100,20 +115,22 @@ def read_sicelore(path: str | Path, *, sample: str | None = None) -> ad.AnnData:
             shape=(len(codes), len(labels)),
         )
         other = other @ group
-    adata = from_counts(counts[:, ~unassigned], obs=obs, var=var.loc[~unassigned], sample=sample)
     adata.obsm["unassigned"] = other
     adata.uns["unassigned_genes"] = labels.tolist()
     return adata
 
 
-def read_flames(path: str | Path, *, sample: str | None = None) -> ad.AnnData:
+def read_flames(
+    path: str | Path, *, sample: str | None = None, gene_symbols: GeneSymbols | None = None
+) -> ad.AnnData:
     """Read a plain or gzipped FLAMES transcript_count.csv with cells in columns.
 
-    The first two columns, ``transcript_id`` and ``gene_id``, are retained in ``.var``.
-    The input transcript IDs become ``.var_names``, including novel isoforms.
+    The first two columns are ``transcript_id`` and ``gene_id``. Transcript IDs
+    become ``.var_names``, including novel isoforms. Pass a transcript-to-symbol
+    mapping in ``gene_symbols``, or ``"gene_id"`` if this column contains symbols.
     Cell barcodes become ``.obs_names`` and ``.obs["barcode"]``. Supply ``sample`` to
     label the library.
     """
     counts, obs, var = _read_table(path, delimiter=",", fields=["transcript_id", "gene_id"])
-    var = var.set_index("transcript_id", drop=False).rename_axis(None)
-    return from_counts(counts, obs=obs, var=var, sample=sample)
+    var = var.set_index("transcript_id").rename_axis(None)
+    return from_counts(counts, obs=obs, var=var, sample=sample, gene_symbols=gene_symbols)

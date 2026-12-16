@@ -14,11 +14,7 @@ MODELS = Path(__file__).parent / "data/isoquant/isoquant.transcript_model_counts
 
 
 def test_isoquant_models_and_summaries(tmp_path):
-    adata = al.io.read_isoquant(MODELS)
-    assert sparse.isspmatrix_csr(adata.X)
-    assert adata.obs_names.tolist() == ["sample"]
-    assert "sample" not in adata.obs
-    assert adata.var_names.tolist() == [
+    ids = [
         "ENST00000467891.5",
         "ENST00000482442.1",
         "ENST00000490169.1",
@@ -26,6 +22,14 @@ def test_isoquant_models_and_summaries(tmp_path):
         "transcript1.chr22.nic",
         "transcript5.chr22.nnic",
     ]
+    # The native count fixture has no annotation. Use synthetic groups for this test.
+    symbols = dict.fromkeys(ids[:4], "ExampleA") | dict.fromkeys(ids[4:], "ExampleB")
+    adata = al.io.read_isoquant(MODELS, gene_symbols=symbols)
+    assert sparse.isspmatrix_csr(adata.X)
+    assert adata.obs_names.tolist() == ["sample"]
+    assert "sample" not in adata.obs
+    assert adata.var_names.tolist() == ids
+    assert adata.var["gene_symbol"].to_dict() == symbols
     np.testing.assert_array_equal(adata.X.toarray(), [[1, 230, 4, 40, 52, 72]])
     assert adata.X.sum() == 399
     assert adata.obsm["summary"].loc["sample"].to_dict() == {
@@ -36,7 +40,7 @@ def test_isoquant_models_and_summaries(tmp_path):
 
     path = tmp_path / "models.tsv.gz"
     path.write_bytes(gzip.compress(MODELS.read_bytes()))
-    named = al.io.read_isoquant(str(path), sample="sample1")
+    named = al.io.read_isoquant(str(path), sample="sample1", gene_symbols=symbols)
     assert named.obs_names.tolist() == named.obs["sample"].tolist() == ["sample1"]
     assert named.obsm["summary"].index.equals(named.obs_names)
     np.testing.assert_array_equal(named.X.toarray(), adata.X.toarray())
@@ -54,11 +58,13 @@ def test_isoquant_grouped_wide_and_linear_match(tmp_path):
             b"001\tNA\t2\n001\t001\t1\n001\t000\t0\n"
         )
     )
+    symbols = {"001": "Myl6", "TX.2": "Clta"}
     for path in (wide, linear):
-        adata = al.io.read_isoquant(path, sample="S1")
+        adata = al.io.read_isoquant(path, sample="S1", gene_symbols=symbols)
         assert adata.obs_names.tolist() == ["001", "NA", "000"]
         assert adata.obs["sample"].tolist() == ["S1"] * 3
         assert adata.var_names.tolist() == ["TX.2", "001"]
+        assert adata.var["gene_symbol"].tolist() == ["Clta", "Myl6"]
         np.testing.assert_array_equal(adata.X.toarray(), [[3, 1], [0, 2], [0, 0]])
         assert adata.obsm["summary"]["__ambiguous"].tolist() == [0, 4, 0]
     adata.write_h5ad(tmp_path / "grouped.h5ad")
@@ -69,10 +75,18 @@ def test_isoquant_grouped_wide_and_linear_match(tmp_path):
 def test_isoquant_one_group_without_summaries(tmp_path):
     path = tmp_path / "counts.tsv"
     path.write_text("#feature_id\tgroup-A\nTX1\t0\n")
-    adata = al.io.read_isoquant(path, sample="S1")
+    adata = al.io.read_isoquant(path, sample="S1", gene_symbols={"TX1": "Myl6"})
     assert adata.obs_names.tolist() == ["group-A"]
     assert adata.X.shape == (1, 1) and adata.X.sum() == 0
     assert "summary" not in adata.obsm
+
+
+@pytest.mark.parametrize("symbols", [None, {"tx": "Myl6"}])
+def test_isoquant_requires_symbol_for_exact_transcript_id(tmp_path, symbols):
+    path = tmp_path / "counts.tsv"
+    path.write_text("#feature_id\tcount\ntx.1\t1\n")
+    with pytest.raises(ValueError, match="gene_symbol"):
+        al.io.read_isoquant(path, gene_symbols=symbols)
 
 
 @pytest.mark.parametrize(
@@ -103,8 +117,9 @@ def test_isoquant_one_group_without_summaries(tmp_path):
 def test_isoquant_invalid_tables(tmp_path, contents):
     path = tmp_path / "counts.tsv"
     path.write_text(contents)
-    with pytest.raises(ValueError):
-        al.io.read_isoquant(path)
+    with pytest.raises(ValueError) as error:
+        al.io.read_isoquant(path, gene_symbols={"A": "Myl6", "G": "Clta"})
+    assert "gene_symbol" not in str(error.value)
 
 
 @pytest.mark.parametrize(

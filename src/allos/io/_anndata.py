@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ._core import _build, _check_counts
+from ._core import GeneSymbols, _build, _check_counts
 
 
 def _sources(adata: ad.AnnData):
@@ -75,6 +75,7 @@ def from_anndata(
     layer: str | None = None,
     use_raw: bool = False,
     transcript_key: str | None = None,
+    gene_symbols: GeneSymbols | None = None,
     sample: str | None = None,
 ) -> ad.AnnData:
     """Copy one transcript count matrix from an existing AnnData.
@@ -95,6 +96,10 @@ def from_anndata(
     transcript_key
         Use this column of the selected feature table as the transcript
         identifiers. By default use its existing index.
+    gene_symbols
+        The selected feature table must have a ``gene_symbol`` column. To
+        supply it, pass a mapping or Series keyed by transcript ID or name
+        a column to rename, e.g. ``gene_symbols="gene_id"`` for legacy symbols.
     sample
         Optional label for all observations. Conflicting sample labels raise
         an error.
@@ -142,7 +147,14 @@ def from_anndata(
         if transcript_key not in var:
             raise KeyError(f"No {transcript_key!r} column in the selected feature table.")
         var = var.set_index(transcript_key, drop=False).rename_axis(None)
-    result = _build(_materialize(x), obs=adata.obs, var=var, sample=sample, working=working)
+    result = _build(
+        _materialize(x),
+        obs=adata.obs,
+        var=var,
+        gene_symbols=gene_symbols,
+        sample=sample,
+        working=working,
+    )
     for source, target in [(adata.obsm, result.obsm), (adata.obsp, result.obsp)]:
         for name, value in source.items():
             target[name] = value.copy()
