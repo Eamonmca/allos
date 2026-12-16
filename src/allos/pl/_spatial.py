@@ -14,6 +14,17 @@ from ._style import EXCLUDE, MUTED, QC_STYLE, heading
 _DECISIONS = ("#cbd6de", EXCLUDE)
 
 
+def _scanpy():
+    try:
+        import scanpy as sc
+    except ModuleNotFoundError as e:
+        if e.name != "scanpy":
+            raise
+        raise ImportError("Install coordinate plots with pip install 'allos[scanpy]'.") from e
+
+    return sc
+
+
 def _scale(fig, ax, points):
     bar = fig.colorbar(points, cax=ax, orientation="horizontal")
     bar.solids.set_rasterized(False)
@@ -30,13 +41,7 @@ def _scale(fig, ax, points):
 
 def render(adata, *, layer="counts", min_counts=None, min_transcripts=None, figsize=None):
     """View tissue depth, transcript detection and optional cell filter decisions."""
-    try:
-        import scanpy as sc
-    except ModuleNotFoundError as e:
-        if e.name != "scanpy":
-            raise
-        raise ImportError("Install spatial QC support with pip install 'allos[scanpy]'.") from e
-
+    sc = _scanpy()
     xy = np.asarray(adata.obsm.get("spatial"))
     if (
         not adata.n_obs

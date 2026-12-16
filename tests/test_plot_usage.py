@@ -119,3 +119,11 @@ def test_expression_band_averages_cp10k_per_observation(data):
     assert np.isnan(result.cp10k(sparse.csr_matrix(data.layers["counts"]))[2])
     with pytest.raises(ValueError, match="full-library"):
         result.cp10k(data.layers["counts"][:, :3])
+
+
+def test_increasing_top_n_preserves_the_order_of_visible_transcripts(data):
+    # When top_n reaches the number of measured IDs, keep ranking as before.
+    for n in (1, 2, 3, 10):
+        result = usage(data, "Myl6", "cell_type", top_n=n)
+        assert result.ids == ["tx.2", "novel", "tx.1"][:n]
+    assert usage(data, "Myl6", "cell_type", top_n=None).ids == list(data.var_names[:3])

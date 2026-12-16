@@ -12,7 +12,7 @@ With Python 3.10 or later and Git authenticated for this private repository, ins
 python -m pip install "allos[plot] @ git+https://github.com/Eamonmca/allos.git@scverse"
 ```
 
-Use `[scanpy]` in place of `[plot]` for the tissue maps. Omit the extras for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
+Use `[scanpy]` in place of `[plot]` for tissue maps and UMAPs. Omit the extras for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
 
 **[Open the test notebook in Colab](https://colab.research.google.com/github/Eamonmca/allos/blob/scverse/docs/tutorials/06_colab.ipynb)** or [view its source](docs/tutorials/06_colab.ipynb). The notebook uses the private branch, public mouse counts and the repository tests. In Colab, grant this notebook access to a secret named `GITHUB_TOKEN` with read-only Contents access to this repository. Then choose **Runtime → Run all**. Keep the token out of notebook cells.
 
@@ -63,6 +63,7 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_spatial()` | `AnnData` | 120 spots × 19 transcripts. Original counts in `.layers["counts"]` and coordinates in `.obsm["spatial"]`. |
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_e18("s190")` or `"s951"` | `AnnData` | Seven genes from each E18 source matrix with original cell barcodes. |
+| `al.datasets.mouse_e18("umap")` | `AnnData` | 1,121 cells with counts for seven genes and coordinates calculated from the full libraries. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
@@ -171,6 +172,24 @@ fig.savefig("Clta.svg", bbox_inches="tight")
 ```
 
 Use the same arguments with `al.pl.isoform_dotplot`, `al.pl.isoform_stacked_bar` and `al.pl.isoform_violin`. For samples in `adata.obs["sample"]`, add `replicate="sample"` to `al.pl.isoform_replicates`. Each plot returns a Matplotlib figure. The [plotting notes](docs/migration.md#4-basic-isoform-plots) explain the two-transcript default and how counts are pooled.
+
+### Map transcripts in tissue and on a UMAP
+
+Install the `[scanpy]` extra for these plots. The [coordinate tutorial](docs/tutorials/09_coordinate_plots.ipynb) runs offline with the bundled data.
+
+```python
+import allos as al
+
+models = al.io.read_gtf(al.datasets.mouse_gtf())
+spots = al.datasets.mouse_spatial(full_section=True)
+cells = al.datasets.mouse_e18("umap")
+al.pl.isoform_embedding(spots, "Myl6", basis="spatial", layout="above", transcript_data=models)
+al.pl.isoform_density(cells, "Clta", layout="left", transcript_data=models)
+```
+
+All seven isoform plots default to `top_n=2`. Set `top_n=3` for another transcript, `top_n=None` for every ID in feature order, or `transcripts=[...]` for exact IDs in your preferred order. Selection preserves the full gene denominator.
+
+For usage, set `metric="psi"` and choose a minimum number of gene counts per cell or spot with `min_gene_counts`. Grey marks unavailable PSI. A supported observation with zero counts for the selected transcript has PSI zero. See the [map definitions](docs/migration.md#9-coordinate-plots) for density, normalisation and missing values.
 
 ## Spatial isoform counts
 

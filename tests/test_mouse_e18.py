@@ -42,6 +42,29 @@ def test_e18_barcodes_and_features_before_join():
     pd.testing.assert_series_equal(a.var.gene_symbol, b.var.loc[a.var_names, "gene_symbol"])
 
 
+@pytest.mark.filterwarnings("error")
+def test_e18_umap_matches_sample_and_barcode():
+    a = al.datasets.mouse_e18("umap")
+    assert a.shape == (1121, 34) and a.obs_names.is_unique and not a.is_view
+    assert a.obs_names.tolist() == (a.obs.barcode + "-" + a.obs["sample"].astype(str)).tolist()
+    assert a.obs.barcode.duplicated().sum() == 12
+    xy = a.obsm["X_umap"]
+    assert xy.shape == (1121, 2) and np.isfinite(xy).all()
+    assert a.obs_names[0] == "CCACCTACAAAGTCAA-s190"
+    np.testing.assert_allclose(xy[0], [-6.445907, 12.553643])
+    assert a.layers["counts"].sum() == 19568
+    for key, n in (("s190", 186), ("s951", 935)):
+        source = al.datasets.mouse_e18(key)
+        cells = a[a.obs["sample"] == key]
+        assert cells.n_obs == n
+        np.testing.assert_array_equal(
+            a.varm["allos_measured"][key], a.var_names.isin(source.var_names)
+        )
+        observed = cells[:, source.var_names].layers["counts"]
+        expected = source[cells.obs.barcode].layers["counts"]
+        assert (observed != expected).nnz == 0
+
+
 def test_e18_invalid_sample():
     with pytest.raises(ValueError, match="s190.*s951"):
         al.datasets.mouse_e18("s191")

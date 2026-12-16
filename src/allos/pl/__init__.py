@@ -1,8 +1,8 @@
 """Isoform and quality-control plots on AnnData. Matplotlib is loaded only when drawing a figure.
 
-By default each function returns a Matplotlib Figure. For isoform plots use a symbol and an obs column
-for grouping. Pass groups to subset or reorder its labels. By default, show
-two transcripts ranked by mean pooled usage across covered groups. Pass
+By default each function returns a Matplotlib Figure. Isoform plots use a gene symbol
+or stable ID. Grouped plots use an obs column. Coordinate plots can rank transcripts
+with or without grouping. The default shows the two highest mean usage values. Pass
 top_n=None for all or transcripts for specific IDs in display order. All
 measured transcripts of the gene contribute to usage, including unmodelled
 ones. Models come from the AnnData or a standalone TranscriptData.
@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 __all__ = [
+    "isoform_embedding",
+    "isoform_density",
     "isoform_heatmap",
     "isoform_dotplot",
     "isoform_replicates",
@@ -229,6 +231,116 @@ def isoform_violin(
     """
     return _plot(
         "violin", adata, gene, groupby, transcript_data, transcripts, top_n, groups, layer, figsize
+    )
+
+
+def isoform_embedding(
+    adata,
+    gene,
+    *,
+    basis="umap",
+    metric="counts",
+    min_gene_counts=1,
+    groupby=None,
+    transcript_data=None,
+    transcripts=None,
+    top_n=2,
+    layer="counts",
+    layout="above",
+    show_transcripts=True,
+    cmap=None,
+    size=None,
+    figsize=None,
+    ax=None,
+    show=None,
+) -> Figure | Axes | list[Axes] | None:
+    """Map isoform expression or usage at the original cells or spots using Scanpy.
+
+    Use basis="spatial" for image coordinates (downward y) or another obsm
+    key such as "umap" for X_umap. Counts and CP10k have log1p colour spacing
+    with ticks in original units. Use metric="detection" for presence or
+    metric="psi" for usage among all isoforms of this gene. For PSI, grey
+    marks missing estimates, including gene counts below min_gene_counts.
+    CP10k requires a full library. All values use a named raw count layer.
+
+    Show two transcripts by default, top_n=None for all, or transcripts for
+    exact IDs in display order. Optional groupby affects ranking only. Set
+    layout="left" for rows or "above" for a grid with models over the maps.
+    Use an attached GTF or pass transcript_data. Without models, show IDs.
+    Pass ax for one map without structure. show=False returns the map axes.
+    """
+    return _renderer("_maps")(
+        adata,
+        gene,
+        basis=basis,
+        metric=metric,
+        min_gene_counts=min_gene_counts,
+        groupby=groupby,
+        transcript_data=transcript_data,
+        transcripts=transcripts,
+        top_n=top_n,
+        layer=layer,
+        layout=layout,
+        show_transcripts=show_transcripts,
+        cmap=cmap,
+        size=size,
+        figsize=figsize,
+        ax=ax,
+        show=show,
+    )
+
+
+def isoform_density(
+    adata,
+    gene,
+    *,
+    basis="umap",
+    bandwidth=None,
+    adjust=1.0,
+    groupby=None,
+    transcript_data=None,
+    transcripts=None,
+    top_n=2,
+    layer="counts",
+    layout="above",
+    show_transcripts=True,
+    cmap=None,
+    size=None,
+    figsize=None,
+    ax=None,
+    show=None,
+) -> Figure | Axes | list[Axes] | None:
+    """Show where transcript counts concentrate in a UMAP or tissue section.
+
+    Each transcript has a Gaussian density weighted once by raw counts and
+    normalised to unit mass. All maps share a bandwidth in coordinate units
+    and a colour scale relative to the largest displayed density. Empty
+    transcripts have zero density. Interpret this as a distribution over
+    coordinates. Cell density affects it and it does not estimate local PSI.
+
+    bandwidth defaults to the root mean square axis SD times n**(-1/6).
+    adjust multiplies this bandwidth or one supplied explicitly. Transcript
+    selection, layouts, axes and return types follow isoform_embedding.
+    """
+    return _renderer("_maps")(
+        adata,
+        gene,
+        basis=basis,
+        metric="counts",
+        min_gene_counts=1,
+        density=dict(bandwidth=bandwidth, adjust=adjust),
+        groupby=groupby,
+        transcript_data=transcript_data,
+        transcripts=transcripts,
+        top_n=top_n,
+        layer=layer,
+        layout=layout,
+        show_transcripts=show_transcripts,
+        cmap=cmap,
+        size=size,
+        figsize=figsize,
+        ax=ax,
+        show=show,
     )
 
 

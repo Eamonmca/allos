@@ -83,7 +83,7 @@ All readers support gzip. During future module ports, functions requiring counts
 
 Use `gene="Clta"` and `groupby="region"` to group by `obs["region"]`. Set `groups=` to choose their order or subset. The plots read `layers["counts"]` by default. Use `layer=` for another raw count layer.
 
-PSI divides the sum of transcript counts by the sum of **all measured transcript counts for that gene** within the group. Unassigned reads are excluded. Zero gene counts give undefined PSI. With more than two isoforms, the default shows the two highest mean PSI values across covered groups, weighting groups equally. Use `top_n=None` for all or `transcripts=[...]` for exact IDs in your preferred order.
+PSI divides the sum of transcript counts by the sum of **all measured transcript counts for that gene** within the group. Unassigned reads are excluded. Zero gene counts give undefined PSI. The default shows up to two transcripts with the highest mean PSI values across covered groups, weighting groups equally. Use `top_n=None` for all or `transcripts=[...]` for exact IDs in your preferred order.
 
 Models come from the attached GTF or `transcript_data=td`. Unmatched transcripts retain their counts and appear as IDs. Thin regions show exonic sequence outside the annotated CDS. Introns are compressed on a shared scale. Labels use 1-based inclusive genomic coordinates.
 
@@ -235,16 +235,47 @@ Both joins retain 1,141 cells, including seven with zero counts on this small pa
 
 Recompute other analysis results on the new count matrix. Other layers, embeddings, graphs, custom feature annotations and library-specific settings are left out. Save with `joined.write_h5ad(path)` and reload with `anndata.read_h5ad(path)`. The source membership table and GTF models follow transcript slicing.
 
+## 9. Coordinate plots
+
+**Draft for review.** [Tutorial 09](tutorials/09_coordinate_plots.ipynb) maps single cells and spatial spots. The `[scanpy]` extra supplies [Scanpy](https://doi.org/10.1186/s13059-017-1382-0). Both functions call `sc.pl.embedding` on an isolated AnnData with only coordinates and a value column. They leave the source metadata, count layer and working matrix untouched.
+
+```python
+models = al.io.read_gtf(al.datasets.mouse_gtf())
+spots = al.datasets.mouse_spatial(full_section=True)
+cells = al.datasets.mouse_e18("umap")
+fig = al.pl.isoform_embedding(spots, "Clta", basis="spatial", metric="psi",
+                              min_gene_counts=3, transcript_data=models, layout="above")
+fig = al.pl.isoform_density(cells, "Clta", top_n=2, transcript_data=models, layout="left")
+```
+
+**Selecting transcripts.** All seven isoform plots use the same ranking as `al.get.isoform_usage(..., top_n=2)`. Without grouping, covered observations have equal weight. On a coordinate plot, `groupby="sample"` ranks by the mean pooled PSI across covered samples while still plotting individual observations. Increasing a positive `top_n` preserves the ranking even when it reaches the number of measured transcripts. Ties follow feature order. `top_n=None` restores feature order for all IDs. Explicit `transcripts` override the ranking. Supply identical versioned IDs for the same panels in two experiments.
+
+**Reading the maps.** The header gives the gene and the span of displayed models. The labelled length of each model is the sum of exon lengths. A single compressed genomic scale, colour scale, point size and coordinate extent are shared across transcripts. The line below each model reports raw counts and the number of positive observations out of all observations contributing a value. An unmatched transcript retains its map. Use attached annotations or pass a separate `transcript_data`. Use `show_transcripts=False` for IDs without models.
+
+| Call | Colour meaning |
+| --- | --- |
+| `isoform_embedding(..., metric="counts")` | Assigned raw transcript counts, the default. Ticks show original values at log1p spacing. |
+| `metric="detection"` | Any positive transcript count. A zero indicates no detection. |
+| `metric="cp10k"` | Counts divided by total assigned counts per observation, multiplied by 10,000. Empty libraries are grey. Use a full matrix for this measure. |
+| `metric="psi"` | Fraction of the gene's assigned counts belonging to this transcript. Values below the inclusive gene coverage limit (default one count) are unavailable. |
+| `isoform_density(...)` | Relative concentration of a transcript over the coordinates. Each nonempty transcript contributes unit mass. All maps share the largest displayed density as their scale maximum. |
+
+For a joined object, the source panel flags distinguish unmeasured IDs from observed zeros. A missing transcript has no count estimate in that source. PSI maps also mask observations from sources missing any sibling ID, since the denominator would be incomplete. The raw `isoform_usage` table retains the padded matrix counts and warns about incomplete panels. Inspect the mask before comparing groups.
+
+**Coordinates and layout.** Set `basis="spatial"` for image coordinates with y increasing downwards. Select one tissue section at a time. The default `basis="umap"` uses the existing embedding. For any basis, Allos checks the exact key first, then its `X_` form, and uses the first two dimensions. Above each map is the default position for transcript models. Use `layout="left"` for aligned rows. For one panel without structures pass `top_n=1, ax=ax, show=False`. Otherwise the default return is a Matplotlib Figure. `show=False` returns the map axes. Save with `svg.fonttype="none"` for editable text.
+
+**Density and support.** Each observation contributes one Gaussian weighted linearly by its raw transcript count. This corrects the older `wkde2d` implementation, which applied the weight on both axes. The default bandwidth is the root mean square of the coordinate standard deviations times the number of observations raised to −1/6. Supply `bandwidth` in coordinate units or scale the bandwidth with `adjust`. Up to 512 observations use direct sums. Larger maps use a grid with ten intervals per bandwidth and bilinear interpolation. Density is sampled at the observed coordinates. A high value can reflect local cell density as well as transcript abundance. Use the unsmoothed PSI map for usage.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 9. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
-| 10. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
-| 11. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 12. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 13. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 10. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
+| 11. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 12. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
+| 13. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 14. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

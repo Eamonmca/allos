@@ -34,10 +34,37 @@ These panels include all 1,141 cells. The separate [E18 QC example](tutorials/07
 
 Thirteen barcode sequences occur in both libraries. Pair the sample name with the original `obs["barcode"]` to identify a cell. The 27 transcript IDs in s190 also occur in s951. The seven additional IDs in s951 account for 35 counts. Restricting the two panels to shared IDs retains 19,597 of 19,632 counts. The bundled GTF matches 12 IDs in each panel.
 
-The [preparation script](../scripts/prepare_e18.py) verifies both source checksums before writing the two small TSVs. Download the linked matrices into a local directory, then run this command from the checkout with a new output directory.
+The [preparation script](../scripts/prepare_e18.py) verifies both source checksums before writing the two count panels. Download the linked matrices into a local directory, then run this command from the checkout with a new output directory.
 
 ```bash
 python scripts/prepare_e18.py /path/to/GSM3748087_190c.isoforms.matrix.txt.gz /path/to/GSM3748089_951c.isoforms.matrix.txt.gz /tmp/e18_panels
+```
+
+### E18 UMAP
+
+`al.datasets.mouse_e18("umap")` pairs 19,568 counts across the seven genes with a precomputed full-library embedding in `obsm["X_umap"]`. The [coordinates](../src/allos/resources/mouse/e18/umap.tsv) use the 1,121 cells with a matching `illumina.ident` in the [original cluster table](../legacy/allos/resources/e18.mouse.clusters.csv). Sample suffixes distinguish repeated barcodes. Check `varm["allos_measured"]` for IDs absent from one input. Use the full libraries for depth normalisation.
+
+To rebuild the coordinates, set `s190` and `s951` to the two original matrix paths above. Scanpy 1.12.6 and umap-learn 0.6.0 used 1,950 highly variable genes from 12,561 genes. The cell labels only determine inclusion.
+
+```python
+import allos as al
+import pandas as pd
+import scanpy as sc
+
+full = al.concat({"s190": al.io.read_sicelore(s190), "s951": al.io.read_sicelore(s951)})
+labels = pd.read_csv("legacy/allos/resources/e18.mouse.clusters.csv", index_col=0)["illumina.ident"]
+keys = full.obs["sample"].astype(str) + "_" + full.obs["barcode"]
+gene = al.get.gene_counts(full[labels.reindex(keys).notna().to_numpy()])
+gene = gene[:, gene.var_names.sort_values()].copy()
+gene.X.sort_indices()
+sc.pp.normalize_total(gene, target_sum=1e4)
+sc.pp.log1p(gene)
+sc.pp.highly_variable_genes(gene, flavor="seurat")
+sc.pp.pca(gene, n_comps=50, svd_solver="arpack", random_state=0)
+sc.pp.neighbors(gene, n_neighbors=15, n_pcs=50, random_state=0)
+sc.tl.umap(gene, min_dist=0.5, random_state=0)
+xy = pd.DataFrame(gene.obsm["X_umap"], index=gene.obs_names, columns=["UMAP1", "UMAP2"])
+xy.to_csv("umap.tsv", sep="\t", index_label="cell")
 ```
 
 ## Input examples for reader tests

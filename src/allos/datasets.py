@@ -1,6 +1,7 @@
 """Load small mouse examples bundled with Allos. All loaders work offline."""
 
 from pathlib import Path
+from warnings import catch_warnings, filterwarnings
 
 import anndata as ad
 import pandas as pd
@@ -14,21 +15,37 @@ _MOUSE = Path(__file__).parent / "resources" / "mouse"
 
 
 def mouse_e18(sample: str = "s190") -> ad.AnnData:
-    """Load one seven-gene panel of raw E18 mouse brain transcript counts.
+    """Load seven genes of raw E18 mouse brain transcript counts.
 
     Choose ``"s190"`` (190 cells, 27 transcripts) or ``"s951"`` (951 cells,
     34 transcripts). Each panel keeps all barcodes from its SiCeLoRe table,
     including those with no assigned counts for these seven genes. Panel
     counts describe only the selected genes.
 
-    Original barcodes occur in ``.obs_names`` and ``.obs["barcode"]``. Some
-    recur across samples. Use the sample label together with the barcode
-    to identify a cell. Versioned transcript IDs are in ``.var_names`` and
+    Choose ``"umap"`` for the 1,121 matched cells across both libraries.
+    Coordinates in ``.obsm["X_umap"]`` come from the full gene count matrix.
+    Observation names have a sample suffix in this combined panel. Check
+    ``.varm["allos_measured"]`` for transcript membership in each input.
+
+    The original barcodes are in ``.obs["barcode"]``. Some recur across
+    samples. Versioned transcript IDs are in ``.var_names`` and
     sparse counts are in ``.layers["counts"]`` with a separate copy in ``.X``.
     """
     accessions = {"s190": "GSM3748087", "s951": "GSM3748089"}
-    if not isinstance(sample, str) or sample not in accessions:
-        raise ValueError("Choose sample='s190' or sample='s951'.")
+    if not isinstance(sample, str) or sample not in (*accessions, "umap"):
+        raise ValueError("Choose sample='s190', 's951' or 'umap'.")
+    if sample == "umap":
+        from ._concat import concat
+
+        xy = pd.read_table(_MOUSE / "e18" / "umap.tsv", index_col="cell")
+        panels = {key: mouse_e18(key) for key in accessions}
+        with catch_warnings():
+            # Seven known IDs are specific to s951. Keep the union and its flags.
+            filterwarnings("ignore", r"Transcript panels differ\. Absent transcripts", UserWarning)
+            data = concat(panels)
+        data = data[xy.index].copy()
+        data.obsm["X_umap"] = xy.to_numpy(dtype="float32")
+        return data
     data = read_sicelore(_MOUSE / "e18" / f"{sample}.tsv")
     data.uns["counts_accession"] = accessions[sample]
     return data

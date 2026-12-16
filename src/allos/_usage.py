@@ -56,12 +56,16 @@ class Usage:
         remaining = self.gene_counts - self.pooled.sum(axis=1)
         return _ratio(remaining[:, None], self.gene_counts)[:, 0]
 
+    def library_size(self, matrix):
+        """Return the assigned count denominator for CP10k plots."""
+        if matrix.shape[1] == len(self.measured):
+            raise ValueError("CP10k requires full-library counts.")
+        _check_counts(matrix)
+        return row_totals(matrix)
+
     def cp10k(self, matrix):
         """Average per-observation normalised expression, ignoring empty libraries."""
-        if matrix.shape[1] == len(self.measured):
-            raise ValueError("The expression band requires full-library counts.")
-        _check_counts(matrix)
-        library = row_totals(matrix)
+        library = self.library_size(matrix)
         keep = (library > 0) & (self.codes >= 0)
         values = 1e4 * self.totals[keep] / library[keep]
         sums = _pool(values[:, None], np.ones(len(values)), self.codes[keep], len(self.groups))
@@ -173,14 +177,18 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
     if transcripts is None and top_n is not None:
         if isinstance(top_n, bool) or not isinstance(top_n, (int, np.integer)) or top_n <= 0:
             raise ValueError("top_n must be a positive integer or None.")
-        if top_n < len(ids):
-            # Summing fractions gives the same ranking as averaging over covered rows.
-            weights = np.divide(1.0, gene_counts, out=np.zeros(len(groups)), where=gene_counts > 0)
-            scores = pooled.T @ weights
-            shown = ids[np.argsort(-scores, kind="stable")[:top_n]]
+        # Summing fractions gives the same ranking as averaging over covered rows.
+        weights = np.divide(1.0, gene_counts, out=np.zeros(len(groups)), where=gene_counts > 0)
+        scores = pooled.T @ weights
+        shown = ids[np.argsort(-scores, kind="stable")[:top_n]]
 
     idx = ids.get_indexer(shown)
     values = counts[:, idx]
+    if groupby is None:
+        # A table and a map can share the same dense selected columns.
+        pooled = values = _dense(values)
+    else:
+        pooled = pooled[:, idx]
     return Usage(
         shown.tolist(),
         groups.tolist(),
@@ -188,6 +196,6 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
         ids,
         values,
         totals,
-        _dense(values) if groupby is None else pooled[:, idx],
+        pooled,
         gene_counts,
     )
