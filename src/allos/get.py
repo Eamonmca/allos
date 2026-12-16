@@ -160,3 +160,34 @@ def isoforms_per_gene(
     """
     names, labels, result = _qc.isoforms_per_gene(adata, groupby, groups, min_counts, layer)
     return pd.DataFrame.sparse.from_spmatrix(result.T, index=names, columns=labels)
+
+
+def qc_summary(
+    adata: AnnData, groupby: str | None = None, *, groups=None, layer: str = "counts"
+) -> pd.DataFrame:
+    """Summarise the measured panel or library, optionally split by sample.
+
+    Each row reports the number of cells or spots, total assigned counts,
+    median assigned counts per observation, distinct detected transcripts,
+    genes and genes with multiple isoforms after pooling. If gene-labelled
+    unassigned counts are available, the assignment percentage uses the
+    pooled assigned and unassigned totals. Groups with missing labels are
+    excluded when grouping. Use groups to select and order the rows.
+    """
+    return _qc.summary(adata, layer, groupby, groups)
+
+
+def compare_gene_counts(
+    adata: AnnData, other: AnnData, *, layer: str = "counts", other_layer: str = "counts"
+) -> pd.DataFrame:
+    """Compare pooled counts for gene keys shared by two AnnData objects.
+
+    Each input may hold transcripts or the gene-level output of gene_counts.
+    Rows follow the first input. counts_a and counts_b are raw totals,
+    log_mean is the average of their natural log1p values and log_difference
+    is log1p(B) minus log1p(A). All shared genes are retained, including zeros.
+    Different numbers of cells and sequencing depths affect this comparison.
+    """
+    from ._comparison import compare_gene_counts as compare
+
+    return compare(adata, other, layer=layer, other_layer=other_layer)

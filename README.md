@@ -84,15 +84,26 @@ print(clta.transcript_lengths_table())
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
 
-## Check count quality
+## Check count quality before annotation
+
+Start with the unlabelled seven-gene spatial example. No GTF is needed for count summaries or filtering.
 
 ```python
-obs_qc, tx_qc = al.pp.calculate_qc_metrics(restored)
-by_region = al.get.isoforms_per_gene(restored, groupby="region")
-fig = al.pl.qc_metrics(restored, groupby="region")
+data = al.datasets.mouse_spatial(full_section=True)
+print(al.get.qc_summary(data))
+obs_qc, tx_qc = al.pp.calculate_qc_metrics(data)
+al.pl.qc_metrics(data)
+al.pl.count_rank(data, min_counts=5)
+
+rules = dict(min_counts=5, min_transcripts=3)
+review = al.pp.filter_cells(data, preview=True, **rules)
+print(review["keep"].value_counts())
+spots = al.pp.filter_cells(data, **rules)
 ```
 
-These calls read the raw counts and leave the input unchanged. The tables and plots describe the features in your matrix. Use the full count matrix for library QC. Try `al.pl.isoforms_per_gene` with the same arguments. With an attached GTF, you can also use `al.pl.transcript_lengths` and `al.pl.transcript_biotypes`. See [how QC is calculated](docs/migration.md#7-quality-control).
+The example cutoffs illustrate the workflow on this panel. Choose cutoffs on your full matrix for library QC. Filters return independent copies. Use `al.pp.filter_genes` to keep whole genes or `al.pp.filter_transcripts` to remove individual isoforms. Each supports the same preview. Removing isoforms changes subsequent gene totals and PSI.
+
+The [QC tutorial](docs/tutorials/07_quality_control.ipynb) walks through the plots, decisions, counts retained, GTF coverage and H5AD reload. It runs offline with the installed package and the bundled CBS1 section. The optional E18 comparison reads a separate matrix if available. See [QC definitions](docs/migration.md#7-quality-control).
 
 ## Sum transcript counts by gene
 

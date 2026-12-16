@@ -12,16 +12,8 @@ from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 from .. import _qc
 from .._usage import _select
 from ..io._core import _membership
-from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, contrast, group_colors
-
-METRICS = {
-    "total_counts": "Assigned counts",
-    "n_transcripts_by_counts": "Transcripts",
-    "n_genes_by_counts": "Genes",
-    "n_genes_multi_isoform": "Multi-isoform genes",
-    "unassigned_counts": "Unassigned counts",
-    "pct_counts_assigned": "Assigned (%)",
-}
+from ._distributions import OBS as METRICS
+from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, clean_axis, contrast, group_colors
 
 
 def _quantiles(values):
@@ -128,6 +120,56 @@ def _bars(ax, title, names, colors, counts):
     ax.set_xticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
 
 
+def _global_bars(kind, names, colors, counts, figsize):
+    """Report feature numbers and their shares without inventing a grouping label."""
+    total = int(counts.sum())
+    isoforms = kind == "isoforms"
+    default = (5.6, 3.2) if isoforms else (6.4, max(2.15, 0.48 * len(names) + 0.85))
+    with mpl.rc_context(STYLE):
+        fig, ax = plt.subplots(figsize=figsize or default, layout="constrained")
+        if not total:
+            ax.set_axis_off()
+            ax.text(0.5, 0.5, "No detections", ha="center", color=MUTED)
+            return fig
+        clean_axis(ax, grid="y" if isoforms else "x")
+        unit = "genes" if isoforms else "transcripts"
+        ax.set_title(f"{total:,} detected {unit}", loc="left", fontsize=9, pad=10, color=MUTED)
+        if isoforms:
+            ax.bar(names, counts, width=0.68, color=colors)
+            ax.set(
+                xlabel="Detected isoforms per gene", ylabel="Genes", ylim=(0, counts.max() * 1.28)
+            )
+            ticks = ax.yaxis
+        else:
+            ax.barh(names, counts, height=0.62, color=colors)
+            ax.invert_yaxis()
+            ax.set(xlabel="Transcripts", xlim=(0, counts.max() * 1.38))
+            ticks = ax.xaxis
+        ticks.set_major_locator(MaxNLocator(nbins=5, integer=True))
+        ticks.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+        for i, count in enumerate(counts):
+            pct = f"{100 * count / total:.1f}%"
+            if isoforms:
+                ax.annotate(
+                    f"{count:,}\n{pct}",
+                    (i, count),
+                    xytext=(0, 5),
+                    textcoords="offset points",
+                    ha="center",
+                    fontsize=8.5,
+                )
+            else:
+                ax.annotate(
+                    f"{count:,}   ·   {pct}",
+                    (count, i),
+                    xytext=(6, 0),
+                    textcoords="offset points",
+                    va="center",
+                    fontsize=8.5,
+                )
+    return fig
+
+
 def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_counts=1):
     """QC figures use a common group axis, physical margins and palette."""
     panels = {}
@@ -152,6 +194,8 @@ def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_co
         else:
             unit, title = "Transcripts", "Biotypes of detected transcripts"
             names, palette, composition = _composition(kind, matrix, biotypes)
+    if groupby is None and not panels:
+        return _global_bars(kind, names, palette, composition[0], figsize)
     if panels:
         handles = [
             Line2D([], [], marker="o", ms=5, mfc="white", mec=INK, lw=0, label="Median"),

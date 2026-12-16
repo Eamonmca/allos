@@ -46,3 +46,34 @@ def group_colors(adata, groupby, groups):
 
 def contrast(rgba):
     return "white" if np.dot(rgba[:3], [0.299, 0.587, 0.114]) < 0.54 else "#17171b"
+
+
+def clean_axis(ax, *, grid="y"):
+    """Use a light scale and leave the drawing area open."""
+    ax.spines[:].set_visible(False)
+    ax.set_axisbelow(True)
+    ax.tick_params(length=0, colors=MUTED, labelsize=8, pad=5)
+    if grid:
+        ax.grid(axis=grid, color="#e2e8ec", linewidth=0.65)
+
+
+def scatter_density(ax, x, y):
+    """Use vector points for small samples and bounded hexagonal bins for large ones."""
+    from matplotlib.colors import LinearSegmentedColormap, LogNorm
+
+    if len(x) > 1000 and np.ptp(x) and np.ptp(y):
+        cmap = LinearSegmentedColormap.from_list("counts", ["#8cc6df", ISOFORM_COLORS[0], INK])
+        return ax.hexbin(x, y, gridsize=55, mincnt=1, cmap=cmap, norm=LogNorm())
+    ax.scatter(x, y, s=14, color=ISOFORM_COLORS[0], edgecolors="none", alpha=0.75)
+    return None
+
+
+def density_scale(fig, axes, meshes, label):
+    """Use one log density scale and keep the colour strip editable in SVG."""
+    vmax = max(2, *(mesh.get_array().max() for mesh in meshes))
+    for mesh in meshes:
+        mesh.set_clim(1, vmax)
+    bar = fig.colorbar(meshes[0], ax=axes, fraction=0.035, pad=0.02, aspect=32)
+    bar.solids.set_rasterized(False)
+    bar.set_label(f"{label} per bin")
+    bar.outline.set_visible(False)

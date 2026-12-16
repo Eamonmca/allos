@@ -158,7 +158,7 @@ def aggregate(counts, codes, n_genes):
     return sparse.csr_matrix(counts) @ _membership(codes, n_genes)
 
 
-def unassigned_counts(adata, var):
+def _unassigned_columns(adata, var):
     """Align the two supported SiCeLoRe layouts by labels, never by column order."""
     if "unassigned" not in adata.obsm:
         raise ValueError("No gene-level unassigned counts in obsm['unassigned'].")
@@ -167,7 +167,6 @@ def unassigned_counts(adata, var):
         names = matrix.columns
         if not matrix.index.equals(adata.obs_names):
             raise ValueError("Unassigned counts must follow obs_names.")
-        matrix = _frame_values(matrix)
     else:
         if "unassigned_genes" not in adata.uns:
             raise ValueError("Missing uns['unassigned_genes'] for unassigned counts.")
@@ -178,8 +177,20 @@ def unassigned_counts(adata, var):
         or not all(isinstance(s, str) and s.strip() for s in names)
     ):
         raise ValueError("Each unassigned column needs one unique, nonempty gene label.")
-    matrix = sparse.csr_matrix(_integer_counts(matrix))
     codes = _positions(var, names)
+    keep = codes >= 0
+    if len(np.unique(codes[keep])) != keep.sum():
+        raise ValueError("Multiple unassigned columns resolve to the same gene.")
+    return names, codes
+
+
+def unassigned_counts(adata, var):
+    """Align the two supported SiCeLoRe layouts by gene labels."""
+    _, codes = _unassigned_columns(adata, var)
+    matrix = adata.obsm["unassigned"]
+    if isinstance(matrix, pd.DataFrame):
+        matrix = _frame_values(matrix)
+    matrix = sparse.csr_matrix(_integer_counts(matrix))
     keep = codes >= 0
     if not keep.all():
         # Slicing transcript columns leaves obsm untouched. Never restore excluded genes.
@@ -189,6 +200,40 @@ def unassigned_counts(adata, var):
                 f"Excluded {excluded} unassigned counts for genes outside the transcript matrix.",
                 stacklevel=3,
             )
-    if len(np.unique(codes[keep])) != keep.sum():
-        raise ValueError("Multiple unassigned columns resolve to the same gene.")
     return aggregate(matrix, codes, len(var))
+
+
+def pooled_gene_totals(totals, codes, n_genes):
+    """Sum a vector of transcript totals in gene-map order."""
+    result = np.zeros(n_genes, dtype=np.int64)
+    np.add.at(result, codes, totals)
+    return result
+
+
+def retain_metadata(source, result, mask):
+    """Preserve resolved IDs and restrict unassigned columns when whole genes disappear."""
+    if mask.all() or (
+        "unassigned" not in source.obsm
+        and MODELS not in source.varm
+        and "gene_id" not in source.var
+    ):
+        return
+    codes, genes = gene_map(source)
+    if "gene_id" in genes:
+        # An unmodelled transcript can lose the only sibling carrying its gene ID.
+        resolved = genes["gene_id"].to_numpy()[codes[mask]]
+        if not np.array_equal(resolved, _gene_ids(result, None)):
+            result.var["gene_id"] = resolved
+    if "unassigned" not in source.obsm:
+        return
+    matrix = result.obsm["unassigned"]
+    frame = isinstance(matrix, pd.DataFrame)
+    names, positions = _unassigned_columns(source, genes)
+    selected = np.isin(positions, codes[mask])
+    if not selected.all():
+        if frame:
+            result.obsm["unassigned"] = matrix.iloc[:, selected].copy()
+        else:
+            result.obsm["unassigned"] = matrix[:, selected].copy()
+        if not frame or "unassigned_genes" in result.uns:
+            result.uns["unassigned_genes"] = names[selected].tolist()

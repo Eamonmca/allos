@@ -10,6 +10,7 @@ ones. Models come from the AnnData or a standalone TranscriptData.
 
 from __future__ import annotations
 
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .._usage import usage
@@ -24,23 +25,23 @@ __all__ = [
     "isoform_stacked_bar",
     "isoform_violin",
     "qc_metrics",
+    "qc_scatter",
+    "count_rank",
+    "length_bias",
+    "compare_gene_counts",
     "isoforms_per_gene",
     "transcript_lengths",
     "transcript_biotypes",
 ]
 
 
-def _renderer(*, qc=False):
+def _renderer(module="_render", function="render"):
     try:
-        if qc:
-            from ._quality import render
-        else:
-            from ._render import render
+        return getattr(import_module(f".{module}", __name__), function)
     except ModuleNotFoundError as e:
         if e.name == "matplotlib":
             raise ImportError("Install plotting support with pip install 'allos[plot]'.") from e
         raise
-    return render
 
 
 def _plot(
@@ -229,15 +230,64 @@ def isoform_violin(
 
 
 def qc_metrics(
-    adata, groupby=None, *, metrics=None, groups=None, layer="counts", figsize=None
+    adata,
+    groupby=None,
+    *,
+    metrics=None,
+    axis="obs",
+    kind=None,
+    log=False,
+    groups=None,
+    layer="counts",
+    figsize=None,
 ) -> Figure:
-    """Compare per-cell or per-spot QC using medians and 5th, 25th, 75th and 95th percentiles.
+    """Inspect raw count distributions before selecting thresholds.
 
-    Use metrics to choose observation columns returned by pp.calculate_qc_metrics,
-    e.g. ["total_counts", "pct_counts_assigned"]. Values are recomputed from
-    the selected layer. Only finite values contribute to a metric's percentiles.
+    With no grouping, plot histograms. Use axis="var" for transcript support
+    and within-gene percentages. Select numeric QC columns with metrics.
+    With groupby, the default is a per-group summary of the median, middle
+    50% and 5th–95th percentiles. Use kind="violin" for distributions with
+    a median point and interquartile range. log=True plots log1p values for
+    histograms and violins. Undefined values are omitted for each metric.
     """
-    return _renderer(qc=True)("metrics", adata, groupby, groups, layer, figsize, metrics=metrics)
+    if kind is None:
+        kind = "hist" if groupby is None else "summary"
+    if kind == "summary":
+        if axis != "obs" or log:
+            raise ValueError("Summary intervals use untransformed observation metrics.")
+        return _renderer("_quality")(
+            "metrics", adata, groupby, groups, layer, figsize, metrics=metrics
+        )
+    return _renderer("_distributions", "distributions")(
+        adata, groupby, groups, layer, figsize, metrics=metrics, kind=kind, axis=axis, log=log
+    )
+
+
+def qc_scatter(
+    adata, x=None, y=None, *, axis="obs", log=False, layer="counts", figsize=None
+) -> Figure:
+    """Compare two numeric QC columns with marginal histograms and Spearman correlation.
+
+    Defaults to assigned counts versus detected transcripts. On axis="var"
+    the default compares transcript counts to cells or spots with counts.
+    For spliced length versus abundance, use axis="var", x="transcript_length",
+    y="total_counts". Only finite pairs contribute. log=True plots log1p values.
+    """
+    return _renderer("_distributions", "scatter")(
+        adata, x, y, axis=axis, layer=layer, log=log, figsize=figsize
+    )
+
+
+def count_rank(adata, *, axis="obs", min_counts=None, layer="counts", figsize=None) -> Figure:
+    """Rank cells or spots (axis="obs") or transcripts (axis="var") by assigned counts.
+
+    Set min_counts to mark a candidate cutoff and the cumulative share
+    of counts it would retain. A tie at the threshold retains every tied entry.
+    No automatic cutoff is inferred.
+    """
+    return _renderer("_distributions", "rank")(
+        adata, axis=axis, min_counts=min_counts, layer=layer, figsize=figsize
+    )
 
 
 def isoforms_per_gene(
@@ -248,21 +298,57 @@ def isoforms_per_gene(
     Each transcript needs min_counts pooled counts within a group.
     See get.isoforms_per_gene for the underlying gene-by-group table.
     """
-    return _renderer(qc=True)(
+    return _renderer("_quality")(
         "isoforms", adata, groupby, groups, layer, figsize, min_counts=min_counts
     )
 
 
 def transcript_lengths(
-    adata, groupby=None, *, groups=None, min_counts=1, layer="counts", figsize=None
+    adata,
+    groupby=None,
+    *,
+    groups=None,
+    min_counts=1,
+    weight_by_counts=False,
+    layer="counts",
+    figsize=None,
 ) -> Figure:
-    """Compare spliced lengths (kb) of detected transcripts with attached GTF models.
+    """Show the distribution of spliced GTF lengths in kb for matched detections.
 
-    Each exact transcript ID contributes once per group after reaching min_counts.
-    The matched and total counts show coverage of the available annotation.
+    Each detected ID contributes once. Set weight_by_counts=True for the
+    ungrouped histogram weighted by assigned counts. These are model lengths,
+    not sequenced read lengths. With groupby, show group-specific intervals
+    and the fraction of detected transcripts with a matched model.
     """
-    return _renderer(qc=True)(
+    if groupby is None:
+        if groups is not None:
+            raise ValueError("groups requires groupby.")
+        return _renderer("_lengths", "distribution")(
+            adata,
+            layer=layer,
+            min_counts=min_counts,
+            weight_by_counts=weight_by_counts,
+            figsize=figsize,
+        )
+    if weight_by_counts:
+        raise ValueError("weight_by_counts requires an ungrouped length histogram.")
+    return _renderer("_quality")(
         "lengths", adata, groupby, groups, layer, figsize, min_counts=min_counts
+    )
+
+
+def length_bias(
+    adata, *, min_counts=1, transcript_data=None, layer="counts", figsize=None
+) -> Figure:
+    """Compare detected lengths with the available reference population.
+
+    Defaults to all measured transcripts with a matched GTF model, including
+    measured zeros. Supply the original TranscriptData to use all reference
+    models instead. Compare bin shares, their ratio and cumulative shares.
+    These differences alone cannot establish technical length bias.
+    """
+    return _renderer("_lengths", "bias")(
+        adata, layer=layer, min_counts=min_counts, transcript_data=transcript_data, figsize=figsize
     )
 
 
@@ -275,6 +361,21 @@ def transcript_biotypes(
     no biotype is "Unknown". The five most frequent named types are shown
     individually. Less frequent types are combined as "Other".
     """
-    return _renderer(qc=True)(
+    return _renderer("_quality")(
         "biotypes", adata, groupby, groups, layer, figsize, min_counts=min_counts
+    )
+
+
+def compare_gene_counts(
+    adata, other, *, labels=("A", "B"), layer="counts", other_layer="counts", figsize=None
+) -> Figure:
+    """Show correlation and Bland–Altman agreement of pooled raw gene counts.
+
+    Both panels use shared genes detected in either object and natural log1p
+    counts. Differences are B minus A. Dashed limits are the mean difference
+    plus and minus 1.96 sample standard deviations. No depth normalisation or
+    barcode matching is performed. See get.compare_gene_counts for the table.
+    """
+    return _renderer("_comparison")(
+        adata, other, labels=labels, layer=layer, other_layer=other_layer, figsize=figsize
     )

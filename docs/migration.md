@@ -120,7 +120,9 @@ The result copies `obs`, observation embeddings, spatial coordinates and `uns["s
 
 ## 7. Quality control
 
-**Draft for review.** Start with `obs_qc, tx_qc = al.pp.calculate_qc_metrics(adata)`. These two tables follow the original cell or spot and transcript indices. The default source is `layers["counts"]`. Use `layer="umi"` for a different raw count layer. QC uses the same gene assignments and transcript counts as gene totals and usage. It leaves all observations and features in place.
+**Draft for review.** The [QC tutorial](tutorials/07_quality_control.ipynb) starts before cell annotation. Use `al.get.qc_summary(adata)` for the whole matrix or `al.get.qc_summary(adata, groupby="sample")` for one row per sample. Counts and distinct detections are pooled within each group. The assignment rate is the ratio of pooled counts. Median depth includes empty observations.
+
+Use `obs_qc, tx_qc = al.pp.calculate_qc_metrics(adata)`. These two tables follow the original cell or spot and transcript indices. The default source is `layers["counts"]`. Use `layer="umi"` for a different raw count layer. QC uses the same gene assignments and transcript counts as gene totals and usage. It leaves all observations and features in place.
 
 | Table | Columns | Meaning |
 | --- | --- | --- |
@@ -128,19 +130,45 @@ The result copies `obs`, observation embeddings, spatial coordinates and `uns["s
 | Observations | `n_genes_multi_isoform` | Genes with at least two detected transcripts in the same observation |
 | Observations with gene-labelled unassigned counts | `unassigned_counts`, `pct_counts_assigned` | Counts assigned only to genes in this matrix and 100 × assigned / (assigned + unassigned). Empty observations have an undefined percentage (`NaN`). |
 | Transcripts | `total_counts`, `n_cells_by_counts`, `mean_counts` | Sum, number of cells or spots with positive counts and mean across all observations including zeros |
+| Transcripts | `gene_counts`, `pct_gene_counts` | All assigned counts for the parent gene and the transcript's share of that total on a 0–100 scale. Zero gene totals give an undefined percentage. |
 | Transcripts with an attached GTF | `transcript_length`, `transcript_biotype` | Spliced length in bases and annotated biotype. Unmatched IDs have missing length and “No model”. A model without a biotype has “Unknown”. |
 
 Set `inplace=True` to store these columns with the prefix `allos_` in `.obs` and `.var` before writing an H5AD. This preserves existing columns such as `obs["total_counts"]`. Rerun after subsetting or changing counts to refresh the stored summaries. The plots always read the selected count layer.
 
-### Compare groups
+### Inspect the data
 
-The four QC plots return Matplotlib figures. Omit `groupby` to summarise the entire matrix or pass an observation column and optionally `groups` to select and order labels. Colour strips use the same palette as the isoform figures. The [Colab notebook](tutorials/06_colab.ipynb) includes examples.
+| Call in `al.pl` | Question |
+| --- | --- |
+| `qc_metrics(adata)` | How are counts and distinct detections distributed? The dashed mark is the median. |
+| `qc_metrics(adata, axis="var", log=True)` | How many transcripts have low counts, few supporting cells or a small share of gene counts? Histograms use natural log1p values and report raw medians. |
+| `count_rank(adata, min_counts=5)` | How many cells or spots and what fraction of counts would a depth limit retain? Use `axis="var"` for transcripts. |
+| `qc_scatter(adata)` | How does transcript detection change with assigned depth? Choose any two numeric QC columns on the same axis. Marginal histograms and Spearman correlation use the same finite pairs. |
+| `isoforms_per_gene(adata)` | How many detected genes have one, two to three, four to five or at least six detected transcripts? The corresponding `al.get` table also keeps zero rows. |
+| `transcript_biotypes(adata)` | What share of detected transcript IDs has each biotype or lacks a model? |
+| `transcript_lengths(adata)` | How are spliced lengths distributed among detected models? Use `weight_by_counts=True` to weight by assigned counts. |
+| `length_bias(adata, min_counts=10)` | How does a detection threshold change the length distribution relative to all measured models? Pass the full `transcript_data=td` to change the reference population. |
 
-- `al.pl.qc_metrics(adata, groupby="cell_type")` shows the median, middle 50% and 5th–95th percentiles of per-observation metrics. Use `metrics=["total_counts", "pct_counts_assigned"]` to select columns. Undefined values are omitted from the corresponding intervals.
-- `al.get.isoforms_per_gene(adata, groupby="cell_type")` counts distinct detected transcripts per gene and group. The sparse table keeps zeros. `al.pl.isoforms_per_gene` uses that calculation to show percentages among detected genes.
-- `al.pl.transcript_lengths` shows the spliced lengths in kb of detected transcripts with a matched model, alongside matched and total detected transcript counts. `al.pl.transcript_biotypes` reports percentages among all detected transcripts, including those without a model.
+Spliced lengths come from the GTF. Exact transcript versions must match. A detected ID without a model stays in all count calculations and is excluded from length summaries. Model length and read length answer different questions. A length association alone cannot identify its cause.
 
-For the three feature summaries, detection means at least `min_counts` assigned counts (default 1) **after pooling within each group**. Each detected transcript contributes once per group. Two different cells expressing different transcripts of the same gene can therefore give two pooled isoforms even when neither cell expresses both. Detection depends on group size and sequencing depth. Use a full matrix for whole-library summaries.
+Add `groupby="sample"` to `qc_metrics` for median, interquartile and 5th–95th percentile intervals. Add `kind="violin"` to see the distributions. For more than 10,000 observations in one violin, the density uses 10,000 equally spaced sample quantiles. The median and interquartile marks use all finite observations. Group colours follow the existing isoform plots.
+
+For `isoforms_per_gene`, `transcript_lengths` and `transcript_biotypes`, detection means at least `min_counts` assigned counts (default 1) **after pooling**. Use `groupby` to pool separately by sample or cell type and `groups` to select and order labels. Two cells expressing different transcripts of the same gene can give two pooled isoforms even when neither cell expresses both.
+
+### Decide what to keep
+
+Each filter reads the selected raw count layer, applies all specified limits inclusively to the same input and returns a new AnnData. No thresholds are applied by default. With `preview=True`, inspect a table with one column per rule (`pass_min_counts`, for example) and a single `keep` decision. Count failed rows once using `(~preview.keep).sum()`. An undefined percentage fails a requested percentage criterion. An empty selection can be previewed.
+
+| Function in `al.pp` | Limits | Unit retained |
+| --- | --- | --- |
+| `filter_cells` | `min_counts`, `max_counts`, `min_genes`, `max_genes`, `min_transcripts`, `max_transcripts`, `min_pct_assigned` | Cells or spots |
+| `filter_genes` | `min_counts`, `min_cells`, `min_isoforms` | Every measured transcript of each passing gene, including zero-count transcripts |
+| `filter_transcripts` | `min_counts`, `min_cells`, `min_gene_counts`, `min_pct_gene` | Individual transcript IDs |
+
+Use a whole-gene filter to preserve all measured isoforms for later PSI. The old `filter_transcripts_by_abundance` corresponds to `filter_transcripts(adata, min_pct_gene=1)` for a 1% pooled threshold. A transcript with high usage in a small group can fail this pooled rule. Inspect the preview and keep the original object for full-denominator analyses. After transcript removal, gene counts, PSI and assignment percentages describe the retained matrix. Counts removed by filtering are never reclassified as unassigned. Recheck spot or cell thresholds explicitly. Stored Allos QC columns are refreshed on the filtered copy. Revisit any external embeddings or other analysis results that depend on the previous feature set.
+
+### Compare gene counts
+
+`al.get.compare_gene_counts(a, b)` pools the named raw layers of two transcript objects or outputs from `al.get.gene_counts`. It matches shared gene keys, checks known IDs and returns counts plus the mean and difference of log1p totals. `al.pl.compare_gene_counts(a, b, labels=("s190", "s951"))` shows correlation and a Bland–Altman plot for genes detected in either object. The difference is the second value minus the first. These are descriptive comparisons of raw totals. Different sample sizes and sequencing depths affect both panels. There is no implicit matching of cell barcodes.
 
 ## Later modules
 
@@ -149,7 +177,7 @@ The review order follows dependencies. These names are proposals.
 | Step | Current code | Design question |
 | --- | --- | --- |
 | 8. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
-| 9. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
+| 9. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
 | 10. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
 | 11. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
 | 12. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
