@@ -108,12 +108,14 @@ def _support(raw, unit):
     )
 
 
-def _track(ax, tid, color, models, scale, support):
+def _track(ax, tid, color, models, scale, support, left):
     """Centre the exon midline at y=0, including in the left-hand layout."""
     ax.set(xlim=(0, 1), ylim=(0.5, -0.5))
     ax.set_axis_off()
     model = models.get(tid)
-    label_y = -0.35 if scale is not None else -0.06
+    label_y, y = (-0.48, 0.55) if left else (-0.35, 0.46)
+    if scale is None:
+        label_y, y = -0.06, 0.07
     ax.text(0, label_y, tid, va="bottom", fontsize=9.5, color=INK)
     if model is not None:
         length = np.diff(model["exons"], axis=1).sum() / 1000
@@ -121,36 +123,30 @@ def _track(ax, tid, color, models, scale, support):
         draw_model(ax, model, color, scale)
     elif scale is not None:
         ax.text(0.5, 0, "No GTF match", color=MUTED, va="center", ha="center", fontsize=8.5)
-    y = 0.46 if scale is not None else 0.07
     ax.text(0, y, support[0], va="top", fontsize=8.25, color=INK)
     ax.text(1, y, support[1], va="top", ha="right", fontsize=8.25, color=MUTED)
 
 
 def _heading(fig, gene, models, scale, artist, legend):
     w, h = fig.get_size_inches()
-    fig.text(
-        0.2 / w,
-        1 - (0.26 if models else 0.36) / h,
-        gene,
-        fontsize=16,
-        fontstyle="italic",
-        va="center",
-    )
+    length = min(w * 0.46, 2.5)
+    right = w - length - 0.36
+    title_y = 0.43
     if models:
         ends = scale[0]
         chrom = next(iter(models.values()))["chrom"]
         if chrom.isdecimal() or chrom in {"X", "Y", "M", "MT"}:
             chrom = f"chr{chrom}"
-        fig.text(
-            0.2 / w,
-            1 - 0.51 / h,
-            f"{chrom}  ·  {(ends[-1] - ends[0]) / 1000:.1f} kb",
-            color=MUTED,
-            fontsize=9,
-            va="center",
-        )
-    length = min(w * 0.46, 2.5)
-    cax = fig.add_axes([(w - length - 0.36) / w, 1 - 0.42 / h, length / w, 0.09 / h])
+        locus = f"{chrom}  ·  {(ends[-1] - ends[0]) / 1000:.1f} kb"
+        x = 0.36 + _span([gene], 16)
+        # Keep a shared baseline when both labels fit beside the colour scale.
+        if x + _span([locus], 9) < right - 0.22:
+            y = title_y
+        else:
+            title_y, x, y = 0.33, 0.2, 0.56
+        fig.text(x / w, 1 - y / h, locus, color=MUTED, fontsize=9)
+    fig.text(0.2 / w, 1 - title_y / h, gene, fontsize=16, fontstyle="italic")
+    cax = fig.add_axes([right / w, 1 - 0.40 / h, length / w, 0.09 / h])
     _key(fig, artist, *legend, cax=cax)
 
 
@@ -170,15 +166,19 @@ def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsiz
     n = len(ids)
     cols = 1 if left else (2 if n == 4 else min(3, n))
     rows = ceil(n / cols)
-    margin, gap = 0.2, 0.40
-    strip = 1.04 if scale is not None else 0.5
+    margin, gap = 0.2, 0.28 if left else 0.35
+    strip = 0.94 if scale is not None else 0.44
     label_width = max(
         3.15, 0.95 + _span(ids, 9.5), 0.23 + _span([" ".join(pair) for pair in support], 8.25)
     )
     side = label_width + gap if left else 0
-    panel = 2.65 if left else max(label_width, 3.35 if cols > 1 else 4.15)
-    top, bottom = 0.83, 0.39 if note else 0.12
-    extra = top + bottom + (rows - 1) * 0.20 + (0 if left else rows * strip)
+    if left:
+        panel = 2.25 if n > 1 else 2.55
+    else:
+        panel = max(label_width, 3.35 if cols > 1 else 4.15)
+    top, bottom = 0.77, 0.37 if note else 0.10
+    row_gap = 0.14 if left else 0.20
+    extra = top + bottom + (rows - 1) * row_gap + (0 if left else rows * strip)
     fixed = 2 * margin + side + (cols - 1) * gap
     minimum = max(3.8, _span([gene], 16) + 3.4, _span([note], 8.5) + 0.7)
     width, height = figsize or (max(minimum, fixed + cols * panel), extra + rows * panel / aspect)
@@ -201,17 +201,17 @@ def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsiz
             )
         )
 
-    divider(0.72)
+    divider(0.69)
     panels = []
     for i in range(n):
         row, col = divmod(i, cols)
         count = min(n - row * cols, cols)
         x = margin + side + (col + (cols - count) / 2) * (mw + gap)
-        y = top + row * (mh + 0.20 + (0 if left else strip))
+        y = top + row * (mh + row_gap + (0 if left else strip))
         if left:
-            track = box(margin, y + mh / 2 - 0.39, label_width, 0.78)
+            track = box(margin, y + mh / 2 - 0.37, label_width, 0.74)
             if row:
-                divider(y - 0.10)
+                divider(y - row_gap / 2)
         else:
             track = box(x, y + strip / 2 - 0.33, mw, 0.66)
             y += strip
@@ -324,6 +324,7 @@ def render(
                         models,
                         scale,
                         support[i],
+                        layout == "left",
                     )
                     target = fig.add_axes(panel, label=f"map-{i}")
                 else:
