@@ -22,9 +22,9 @@ import pysam
 from scipy import sparse
 
 from allos import composed_plots as cp
-from allos.atlas_plots import plot_isoform_coordinates, plot_read_evidence
+from allos.atlas_plots import plot_isoform_coordinates, plot_protein_tracks, plot_read_evidence
 from allos.datasets import mouse_bam, mouse_gtf, mouse_spatial
-from allos.protein_plots import plot_protein_example
+from allos.protein_annotations import ProteinAnnotations
 from allos.switch_search import SwitchSearch, volcano_grid
 from allos.transcript_data import TranscriptData
 
@@ -207,6 +207,41 @@ def myl6_coverage():
     )
 
 
+def myl6_domains(td):
+    """Combine the bundled sequence comparison with sequence-matched SMART annotations."""
+    # Ensembl overlap/translation/{protein}?feature=protein_feature, 2026-12-16.
+    # Only SM00054 hits, in 1-based inclusive amino-acid coordinates. Both Ensembl
+    # peptides were checked against the bundled translations by sequence SHA-256.
+    features = {
+        "ENSMUSP00000128803": (
+            "0f99a39d1b50148f76797a257dcd07da0eaab25f2dbaaace7ca53424792972eb",
+            [(11, 39), (88, 116), (123, 151)],
+        ),
+        "ENSMUSP00000151693": (
+            "8ba678e4337f266e39dcc2fd00a8f20a57dfe8018da5ca14094a3cdf6e6c9d47",
+            [(11, 39), (88, 116)],
+        ),
+    }
+    proteins = ProteinAnnotations.example("Myl6").records(show_candidates=True)
+    for rec in proteins.values():
+        pid = rec["protein_id"].split(".")[0]
+        digest, intervals = features[pid]
+        if rec["sequence_sha256"] != digest:
+            raise ValueError(f"Refresh the SMART annotations for {pid} before plotting.")
+        rec["raw_features"] = [
+            {"id": "SM00054", "source": "SMART", "start": start, "end": end}
+            for start, end in intervals
+        ]
+    return plot_protein_tracks(
+        td,
+        "Myl6",
+        dict(sorted(proteins.items())),
+        id_prefixes=["SM00054"],
+        label_mode="inline",
+        publication=cp.PublicationStyle(8.7, 3.2, font_size=8.5, font_family="Liberation Sans"),
+    )
+
+
 def header(td, ids, out):
     """Schematic of three Clta transcripts, with one segment per annotated exon."""
     from matplotlib.patches import Rectangle, Wedge
@@ -347,7 +382,7 @@ def main():
     composed(adata, td, out)
     maps(adata, td, out)
     save(myl6_coverage(), out, "coverage_myl6")
-    save(plot_protein_example("Myl6"), out, "protein_myl6")
+    save(myl6_domains(td), out, "protein_myl6")
     if not args.skip_benchmark:
         save(benchmark(adata), out, "benchmark")
 

@@ -193,20 +193,22 @@ fig = myl6_coverage()
 
 ---
 
-## Protein annotation overlay
+## Protein domain overlay
 
-Allos maps transcript models to translated sequences. The offline example compares the two 151-amino-acid *Myl6* products. For domain annotations, `ProteinData` supports Ensembl and InterPro.
+The two *Myl6* transcripts encode proteins of the same length (151 amino acids). The [figure helper](examples/readme_figures.py) combines the bundled sequences with SMART EF-hand matches (SM00054) retrieved from Ensembl. It checks each sequence fingerprint before placing the annotations.
 
 ```python
-from allos.protein_plots import plot_protein_example
+from examples.readme_figures import myl6_domains
 
-fig = plot_protein_example("Myl6")
+fig = myl6_domains(td)
 ```
 
 <p align="center">
-  <img src="resources/readme_figs/protein_myl6.png" alt="Myl6 coding exons linked to two protein sequences, marking residues 143 to 150" width="820"/>
-  <br/><sub><em>The highlighted span runs from the first to the last amino-acid mismatch. Some intervening residues are identical.</em></sub>
+  <img src="resources/readme_figs/protein_myl6.png" alt="Myl6-201 has three SMART EF-hand matches and Myl6-206 has two. Both proteins are aligned with their coding exons." width="820"/>
+  <br/><sub><em>Only Myl6-201 has a SMART match at residues 123–151. The dashed interval spans the five sequence differences at residues 143, 144, 147, 148 and 150.</em></sub>
 </p>
+
+The difference in annotation alone cannot establish loss of function. For a live lookup, use `ProteinData(td, provider="ensembl")` from `allos.protein_data`. The built-in `plot_protein_example("Myl6")` shows the sequence comparison alone.
 
 ---
 
