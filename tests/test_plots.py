@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
 from matplotlib.text import Text
 
@@ -65,6 +66,62 @@ def test_default_tracks_after_reload(plot, tmp_path):
     pd.testing.assert_frame_equal(
         restored.varm["allos_transcripts"], before.varm["allos_transcripts"]
     )
+
+
+@pytest.mark.parametrize("kind", ["heatmap", "dotplot", "stacked_bar"])
+def test_pooled_plots_match_usage_table(kind):
+    data = al.datasets.mouse_spatial()
+    groups = ["Midbrain", "Thalamus", "Isocortex-1"]
+    table = al.get.isoform_usage(data, "Clta", "region", groups=groups, top_n=2)
+    fig = getattr(al.pl, f"isoform_{kind}")(data, "Clta", "region", groups=groups)
+    ids, _ = _render(fig)
+    panel = fig.axes[1]
+    psi = table.pivot(index="transcript_id", columns="region", values="psi").loc[ids, groups]
+    if kind == "stacked_bar":
+        # Bars are drawn from the bottom up, with the undisplayed isoforms first.
+        heights = np.array([bar.get_height() for bar in panel.patches]).reshape(-1, len(groups))
+        np.testing.assert_allclose(heights[::-1], np.vstack([psi, 1 - psi.sum()]), atol=1e-12)
+    else:
+        artist = panel.collections[0]
+        np.testing.assert_allclose(artist.get_array().reshape(psi.shape), psi)
+        if kind == "dotplot":
+            spots = al.get.isoform_usage(data, "Clta", transcripts=ids)
+            above = spots.pivot(index="obs_name", columns="transcript_id", values="psi") > 0.05
+            fractions = above.groupby(data.obs["region"], observed=True).mean().loc[groups, ids]
+            sizes = artist.get_sizes()
+            expected = fractions.to_numpy().T.ravel()
+            np.testing.assert_allclose(sizes / sizes.max(), expected / expected.max())
+
+
+def test_replicate_points_match_usage_table():
+    data = al.datasets.mouse_spatial()
+    data.obs["sample"] = np.where(np.arange(data.n_obs) % 2, "A", "B")
+    groups = ["Midbrain", "Thalamus", "Isocortex-1"]  # No sample A in Thalamus.
+    opts = dict(gene="Clta", groupby="region", replicate="sample", groups=groups)
+    table = al.get.isoform_usage(data, **opts, top_n=2)
+    psi = table.pivot(index=["sample", "transcript_id"], columns="region", values="psi")
+    fig = al.pl.isoform_replicates(data, **opts)
+    ids, _ = _render(fig)
+    rows = [row for row in fig.axes[1].child_axes if row.axison]
+    for tid, row in zip(ids, rows, strict=True):
+        assert {points.get_label() for points in row.collections} == {"A", "B"}
+        for points in row.collections:
+            expected = psi.loc[(points.get_label(), tid), groups]
+            np.testing.assert_allclose(np.ma.filled(points.get_offsets()[:, 1], np.nan), expected)
+
+
+def test_violin_means_match_per_spot_counts():
+    data = al.datasets.mouse_spatial()
+    groups = ["Midbrain", "Isocortex-1"]
+    fig = al.pl.isoform_violin(data, "Clta", "region", groups=groups)
+    ids, _ = _render(fig)
+    table = al.get.isoform_usage(data, "Clta", transcripts=ids)
+    counts = table.pivot(index="obs_name", columns="transcript_id", values="transcript_count")
+    means = counts.groupby(data.obs["region"], observed=True).mean()
+    rows = [row for row in fig.axes[1].child_axes if row.axison]
+    for tid, row in zip(ids, rows, strict=True):
+        marks = [line.get_segments()[0][0, 1] for line in row.findobj(LineCollection)]
+        np.testing.assert_allclose(np.expm1(marks), means.loc[groups, tid])
 
 
 @pytest.mark.parametrize(
@@ -138,9 +195,19 @@ def test_explicit_tracks_standalone_reference_and_editable_svg():
 
 def test_plots_never_fall_back_to_x():
     data = al.datasets.mouse_spatial()
+    with pytest.raises(ValueError, match="counts"):
+        al.pl.isoform_heatmap(data, "Clta", "region", layer=None)
     del data.layers["counts"]
     with pytest.raises((KeyError, ValueError), match="counts"):
         al.pl.isoform_heatmap(data, gene="Clta", groupby="region")
+
+
+def test_plot_grouping_columns_are_required_and_distinct():
+    data = al.datasets.mouse_spatial()
+    with pytest.raises(ValueError, match="groupby"):
+        al.pl.isoform_heatmap(data, "Clta", None)
+    with pytest.raises(ValueError, match="distinct"):
+        al.pl.isoform_replicates(data, "Clta", "region", "region")
 
 
 def test_partial_models_keep_unmatched_counts_and_full_colour(tmp_path):

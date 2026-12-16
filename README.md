@@ -84,6 +84,18 @@ print(clta.transcript_lengths_table())
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
 
+## Inspect isoform usage
+
+Use the same counts as the plots, with or without a GTF. The table includes all measured transcripts of the gene by default. Set `top_n=2` to match the default plot for the same groups.
+
+```python
+spots = al.get.isoform_usage(restored, gene="Clta")
+regions = al.get.isoform_usage(restored, gene="Clta", groupby="region", top_n=2)
+print(regions[["region", "transcript_id", "transcript_count", "gene_count", "psi"]])
+```
+
+Within each region, Allos sums transcript counts and divides by the total counts for that gene across all measured isoforms. A zero gene count gives `NaN`. To pool separately for each sample in a region, add `replicate="sample"` when the sample labels are in `obs["sample"]`. The [Colab example](docs/tutorials/06_colab.ipynb) shows this with two E18 libraries.
+
 ## Plot isoforms
 
 Install Matplotlib support with `python -m pip install ".[plot]"`. The [draft plotting tutorial](docs/tutorials/05_isoform_plots.ipynb) uses the saved models above.

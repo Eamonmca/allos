@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ._usage import usage
+from .._usage import usage
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -39,6 +39,10 @@ def _plot(
     figsize,
     **options,
 ):
+    if groupby is None:
+        raise ValueError("Isoform plots require a groupby column.")
+    if kind == "replicates" and options["replicate"] in (None, groupby):
+        raise ValueError("replicate requires a distinct groupby column.")
     try:
         from ._render import render
     except ModuleNotFoundError as e:

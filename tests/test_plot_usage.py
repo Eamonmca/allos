@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from allos.pl._usage import usage
+from allos._usage import usage
 
 
 @pytest.fixture

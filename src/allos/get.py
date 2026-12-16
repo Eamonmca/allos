@@ -1,10 +1,11 @@
-"""Recover transcript models without reopening the original GTF."""
+"""Retrieve count summaries and transcript models from AnnData."""
 
 from pathlib import Path
 
 import pandas as pd
 from anndata import AnnData
 
+from ._usage import usage as _usage
 from .transcript_data import COORDINATES, MODELS, SCHEMA, TranscriptData, _check_locus
 
 
@@ -55,3 +56,63 @@ def transcripts(
     frame = table.loc[matched].drop(columns="reference_id")
     frame["gene_symbol"] = adata.var.loc[matched, "gene_symbol"].astype(object)
     return TranscriptData._from_table(frame, meta["gtf_sha256"], reference_fasta)
+
+
+def isoform_usage(
+    adata: AnnData,
+    gene: str,
+    groupby: str | None = None,
+    *,
+    replicate: str | None = None,
+    transcripts=None,
+    top_n: int | None = None,
+    groups=None,
+    layer: str = "counts",
+) -> pd.DataFrame:
+    """Return transcript counts, gene totals and isoform usage (PSI) for one gene.
+
+    Parameters
+    ----------
+    adata
+        AnnData with transcript IDs in var_names and gene symbols in var["gene_symbol"].
+        No GTF is required. The input is unchanged.
+    gene
+        Gene symbol, or a stable ID from var["gene_id"].
+    groupby
+        Column in obs. Omit for one result per cell or spot. Within each group,
+        sum counts before dividing, so observations with more gene counts carry
+        more weight. Observations missing the grouping label are excluded.
+    replicate
+        Second obs column, such as a sample or donor. Requires groupby. Only
+        observed pairs with both labels present are returned.
+    transcripts
+        Exact transcript ID or IDs in the requested order. Overrides top_n.
+    top_n
+        Return all measured transcripts by default. Set to 2 for the default
+        plot selection. Rank by mean PSI over covered groups (before splitting
+        by replicate) or covered observations if groupby is omitted.
+    groups
+        Group label or ordered subset of labels from obs[groupby].
+    layer
+        Layer of unnormalised whole counts. Never falls back to X.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per selected transcript and observation (obs_name), group or
+        group–replicate pair. Grouping columns retain their names. gene_symbol,
+        transcript_id, transcript_count, gene_count and psi describe each row.
+        PSI is transcript_count / gene_count on a 0–1 scale. The denominator
+        includes every measured transcript for the gene, even if hidden or
+        lacking a model. Zero gene counts give NaN.
+    """
+    if replicate is not None and (groupby is None or groupby == replicate):
+        raise ValueError("replicate requires a distinct groupby column.")
+    reserved = {"gene_symbol", "transcript_id", "transcript_count", "gene_count", "psi"}
+    for key in (groupby, replicate):
+        if key in reserved:
+            raise ValueError(f"Rename obs[{key!r}] to avoid a usage column name conflict.")
+    result = _usage(
+        adata, gene, groupby, top_n=top_n, transcripts=transcripts, groups=groups, layer=layer
+    )
+    return result.table(adata, groupby, replicate)

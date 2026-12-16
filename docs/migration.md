@@ -87,17 +87,31 @@ PSI divides the sum of transcript counts by the sum of **all measured transcript
 
 Models come from the attached GTF or `transcript_data=td`. Unmatched transcripts retain their counts and appear as IDs. Thin regions show exonic sequence outside the annotated CDS. Introns are compressed on a shared scale. Labels use 1-based inclusive genomic coordinates.
 
+## 5. Isoform usage
+
+**Draft for review.** `al.get.isoform_usage(adata, gene="Clta")` returns a new pandas DataFrame. It uses the same count summaries as the [five plots](tutorials/05_isoform_plots.ipynb). The calculation needs neither Matplotlib nor a GTF. It reads a named count layer (default `"counts"`) and leaves AnnData unchanged.
+
+| Arguments | One row per transcript and… |
+| --- | --- |
+| `gene="Clta"` | Cell or spot, identified by `obs_name` |
+| `gene="Clta", groupby="cell_type"` | Observed cell type |
+| `gene="Clta", groupby="cell_type", replicate="sample"` | Observed cell type and sample pair |
+
+The grouping columns keep their original names. Each row has `gene_symbol`, `transcript_id`, `transcript_count`, `gene_count` and `psi`. The gene total repeats for every transcript in a group. Use it once per group. PSI is a fraction between 0 and 1. Within each group, divide the summed transcript counts by the summed gene counts. For example, two cells with 1/2 and 0/8 give pooled PSI of 1/10. A measured zero for the transcript gives 0 when the gene is covered. With zero gene counts, PSI is undefined (`NaN`). Missing grouping labels and unobserved sample–group pairs have no rows.
+
+By default the table keeps all measured transcripts in feature order. Pass `groups=` to restrict and order groups, `transcripts=` for exact IDs in your preferred order, or `top_n=2` for the plot default. Selection leaves the full gene total intact. When ranking is needed, covered groups contribute equally, before splitting by replicate. Without `groupby`, covered cells or spots contribute equally. Explicit IDs take precedence over `top_n`.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 5. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
-| 6. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
-| 7. Usage and switching | `quant_plots`, `switch_search`, `diu_events` | How should `get` and `tl` expose estimates and preserve the distinction between pooled and replicate-aware tests? |
-| 8. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 9. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 10. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 6. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
+| 7. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
+| 8. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 9. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
+| 10. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 11. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.
