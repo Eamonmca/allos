@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from warnings import warn
 
 import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from ..transcript_data import MODELS
 from ._core import GeneSymbols, _build, _check_counts
 
 
@@ -111,8 +113,9 @@ def from_anndata(
         With a named source layer, the existing ``.X`` is copied unchanged.
         With ``use_raw=True``, ``.X`` starts from raw counts on the raw feature
         axis. The result keeps ``.obs``, the selected ``.var``, ``.obsm``,
-        ``.obsp`` and ``.uns``. Other layers, raw snapshots and feature
-        embeddings are omitted. The input is left unchanged.
+        ``.obsp``, ``.uns`` and aligned Allos transcript models. Other layers,
+        raw snapshots and feature embeddings are omitted. The input is left
+        unchanged. Reopen complete saved analyses with ``anndata.read_h5ad``.
     """
     if not isinstance(adata, ad.AnnData):
         raise TypeError("Pass an AnnData object to from_anndata.")
@@ -158,7 +161,30 @@ def from_anndata(
     for source, target in [(adata.obsm, result.obsm), (adata.obsp, result.obsp)]:
         for name, value in source.items():
             target[name] = value.copy()
-    result.uns = deepcopy(dict(adata.uns))
+    metadata = dict(adata.uns)
+    if "_transcript_gtf" in metadata:
+        # A legacy registration may contain an unserialisable index or an open FASTA.
+        for key in ("transcript_data", "_transcript_gtf", "_transcript_fasta"):
+            metadata.pop(key, None)
+        warn(
+            "Legacy transcript registration omitted. Reattach the GTF with "
+            "al.pp.annotate_transcripts before saving.",
+            stacklevel=2,
+        )
+    result.uns = deepcopy(metadata)
+    source_varm = adata.raw.varm if use_raw else adata.varm
+    if MODELS in source_varm:
+        models = source_varm[MODELS]
+        if not models.index.equals(result.var_names):
+            raise ValueError("Selected transcript IDs differ from the attached models.")
+        result.varm[MODELS] = models.copy()
+    elif use_raw and MODELS in adata.varm:
+        # This snapshot predates annotation and may have a different transcript axis.
+        meta = result.uns["allos"]
+        for key in ("schema", "gtf_sha256", "coordinates"):
+            meta.pop(key, None)
+        if not meta:
+            del result.uns["allos"]
     if use_raw or working is None:
         # X now contains the chosen counts. Do not retain a stale Scanpy transform flag.
         result.uns.pop("log1p", None)

@@ -58,14 +58,24 @@ Each file reader takes a path and an optional `sample=` label. Use `gene_symbols
 
 All readers support gzip. During future module ports, functions requiring counts should default to `.layers["counts"]` and fail clearly if it is missing. Restrict the legacy `.X` fallback to the import step.
 
+## 3. Transcript annotation and persistence
+
+**Implemented for review.** Use `al.TranscriptData(gtf)` or `al.io.read_gtf(gtf)` for a standalone reference. `al.pp.annotate_transcripts(adata, td)` replaces legacy registration. After `ad.read_h5ad(path)`, use `al.get.transcripts(adata)` to retrieve measured models. See the [round-trip example](tutorials/04_transcript_data.ipynb).
+
+- Attachment matches exact transcript IDs, preserves all count columns and warns about partial coverage. Use the full count set for usage denominators.
+- Range queries return pandas DataFrames. Coordinates are zero-based, end-exclusive and sorted by genomic position. Exon pairs now follow start, end order. Table methods retain full transcript IDs.
+- The standalone reference can supply `gene_symbols=td.gene_symbols` to count readers. A GTF with missing names still needs a source of symbols for those transcripts.
+- Sequence queries use the optional `fasta` extra. Pass `reference_fasta=` when loading a GTF or retrieving the models. The FASTA is opened only for sequence queries and may need a local index.
+- `al.io.from_anndata` imports counts and preserves aligned Allos models. It omits legacy live registrations with a warning. Reattach the GTF explicitly. Use native AnnData I/O for a complete analysis.
+- Pigeon classification, splicing-event analysis and plotting remain in the legacy implementation. When porting, use the public model queries and count layer.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 3. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and conflicting transcript annotations be handled? |
-| 4. Annotation | `transcript_data` | Which queries need a reference object, and which metadata should travel with AnnData? |
+| 4. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
 | 5. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
 | 6. Usage and switching | `quant_plots`, `switch_search`, `diu_events` | How should `get` and `tl` expose estimates and preserve the distinction between pooled and replicate-aware tests? |
 | 7. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |

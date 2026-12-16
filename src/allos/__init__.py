@@ -2,7 +2,8 @@
 
 from importlib.metadata import version
 
-from . import datasets, io
+from . import datasets, get, io, pp
+from .transcript_data import TranscriptData
 
 __version__ = version("allos")
-__all__ = ["datasets", "io"]
+__all__ = ["TranscriptData", "datasets", "get", "io", "pp"]

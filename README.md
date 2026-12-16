@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -61,6 +61,24 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
+
+## Transcript structures
+
+```python
+import anndata as ad
+import allos as al
+
+adata = al.datasets.mouse_spatial()
+td = al.io.read_gtf(al.datasets.mouse_gtf())
+al.pp.annotate_transcripts(adata, td)
+adata.write_h5ad("brain.h5ad")
+
+restored = ad.read_h5ad("brain.h5ad")
+clta = al.get.transcripts(restored, gene="Clta")
+print(clta.transcript_lengths_table())
+```
+
+The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
 
 ## Spatial isoform counts
 
