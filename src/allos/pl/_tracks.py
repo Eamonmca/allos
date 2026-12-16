@@ -91,13 +91,12 @@ def draw_tracks(ax, gene, ids, models, colors):
             continue
         model = models[tid]
         left, right = np.interp(model["span"], ends, x)
-        y = i - 0.1
-        ax.plot([left, right], [y, y], color=MUTED, lw=1.1)
+        ax.plot([left, right], [i, i], color=MUTED, lw=1.1)
         for feature, height in (("exons", 0.24 if model["cds"].size else 0.34), ("cds", 0.41)):
             for a, b in np.interp(model[feature], ends, x):
                 ax.add_patch(
                     Rectangle(
-                        (a, y - height / 2),
+                        (a, i - height / 2),
                         b - a,
                         height,
                         facecolor=color,
@@ -110,10 +109,10 @@ def draw_tracks(ax, gene, ids, models, colors):
         start, stop = (left, right) if forward else (right, left)
         ax.annotate(
             "",
-            (stop, i + 0.19),
-            (start, i + 0.19),
+            (stop, i + 0.28),
+            (start, i + 0.28),
             arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.9, shrinkA=0, shrinkB=0),
         )
         length = np.diff(model["exons"], axis=1).sum()
-        ax.text(0, i + 0.34, f"{length / 1000:.2f} kb", color=MUTED, va="center", fontsize=8)
-        ax.text(1, i + 0.34, tid, ha="right", va="center", fontsize=8.5)
+        ax.text(0, i + 0.43, f"{length / 1000:.2f} kb", color=MUTED, va="center", fontsize=8)
+        ax.text(1, i + 0.43, tid, ha="right", va="center", fontsize=8.5)

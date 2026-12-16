@@ -67,6 +67,27 @@ def test_default_tracks_after_reload(plot, tmp_path):
     )
 
 
+@pytest.mark.parametrize(
+    "plot", ["isoform_replicates", "isoform_violin", "isoform_heatmap", "isoform_dotplot"]
+)
+def test_transcript_midlines_align_with_plot_rows(plot):
+    data = al.datasets.mouse_spatial()
+    data.obs["sample"] = np.arange(data.n_obs) % 2
+    al.pp.annotate_transcripts(data, al.datasets.mouse_gtf())
+    options = {"replicate": "sample"} if plot == "isoform_replicates" else {}
+    fig = getattr(al.pl, plot)(data, "Clta", "region", top_n=3, figsize=(11, 5), **options)
+    ids, _ = _render(fig)
+    tracks, panel = fig.axes
+    # Compare display coordinates after layout. The first line is the genomic ruler.
+    midlines = [line.get_window_extent().intervaly.mean() for line in tracks.lines[1:]]
+    if plot in {"isoform_replicates", "isoform_violin"}:
+        rows = [row.bbox.intervaly.mean() for row in panel.child_axes if row.axison]
+    else:
+        rows = [panel.transData.transform((0, i))[1] for i in range(len(ids))]
+    assert len(rows) == len(ids) == 3
+    np.testing.assert_allclose(midlines, rows)
+
+
 def test_explicit_tracks_standalone_reference_and_editable_svg():
     data = al.datasets.mouse_spatial()
     ids = ["ENSMUST00000107847.9", "ENSMUST00000107849.9"]
