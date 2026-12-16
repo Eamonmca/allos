@@ -4,65 +4,51 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "allos"
-version = "0.1.0"
-description = "Single-cell and spatial analysis of long-read transcript isoforms"
-requires-python = ">=3.10,<3.13"
-license = "Apache-2.0"
-authors = [{name = "Anna Diamant", email = "diamant.anya@gmail.com"}]
-keywords = ["nbdev", "jupyter", "notebook", "python", "single-cell", "isoform", "long-read"]
-dependencies = [
-    "scanpy", "scipy", "muon", "anndata", "matplotlib", "seaborn",
-    "requests", "patchworklib", "numpy", "pandas", "fastcore",
-    "pyranges", "pyfaidx", "jinja2", "plotly", "intervaltree",
-    "joblib", "tqdm", "statsmodels", "pysam", "networkx",
-    "trackplot==0.5.3", "loguru", "edgepython", "adjustText", "numba", "threadpoolctl",
-    "pyBigWig>=0.3.18", "zarr>=2.18,<3", "leidenalg", "igraph"
-]
+version = "0.2.0.dev0"
+description = "Isoform-resolved single-cell and spatial transcriptomics with AnnData"
 readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Anna Diamant", email = "diamant.anya@gmail.com"}]
+keywords = ["anndata", "single-cell", "spatial", "long-read", "isoforms"]
+dependencies = [
+    "anndata>=0.11",
+    "pandas>=2.1",
+]
 
 [project.optional-dependencies]
-dev = [
-    "nbdev==3.0.17", "execnb==0.2.2", "fastcore==1.13.6", "ipython==8.39.0",
-    "jupyterlab", "pytest", "build", "twine", "streamlit>=1.49", "pyarrow==21.0.0"
-]
+test = ["pytest>=8", "pysam>=0.22", "numpy", "scipy", "ipython>=8", "nbformat>=5.10"]
+tutorials = ["ipykernel>=6"]
+dev = ["build>=1.2", "ruff>=0.9"]
 
-[project.entry-points.nbdev]
-allos = "allos._modidx:d"
+[project.urls]
+Repository = "https://github.com/Eamonmca/allos"
 
 [tool.setuptools]
-packages = ["allos"]
 include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["allos", "allos.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 allos = [
-    "resources/e18.mouse.clusters.csv",
     "resources/mouse/cells.tsv",
-    "resources/mouse/five_genes.tsv.gz",
     "resources/mouse/models.gtf",
     "resources/mouse/reads.bam",
     "resources/mouse/reads.bam.bai",
     "resources/mouse/spatial.h5ad",
-    "resources/protein_examples/Myl6.protein.json",
-    "resources/protein_examples/Pkm.protein.json",
-    "resources/protein_examples/models.gtf",
-    "resources/protein_examples/references.json",
 ]
 
-[project.urls]
-Homepage = "https://github.com/Eamonmca/allos"
-
-[tool.nbdev]
-doc_path = "_docs"
-lib_path = "allos"
-nbs_path = "nbs"
-recursive = true
-tst_flags = "notest"
-put_version_in_init = true
-branch = "main"
-doc_host = "https://eamonmca.github.io"
-doc_baseurl = "/allos"
-git_url = "https://github.com/Eamonmca/allos"
-title = "allos"
-
 [tool.pytest.ini_options]
-pythonpath = ["examples"]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "-ra"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

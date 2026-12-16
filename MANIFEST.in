@@ -1,6 +1,3 @@
-include LICENSE README.md settings.ini requirements-dev.in requirements-dev.lock
-recursive-include nbs *.ipynb *.yml *.css
-recursive-include tutorial_notebooks *.ipynb
-recursive-include examples *.py *.md *.html
-recursive-include benchmarks *.py
-recursive-include tests *.py
+include docs/tutorials/*.ipynb
+include tests/*.py
+prune legacy
