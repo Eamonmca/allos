@@ -55,7 +55,7 @@ fig = volcanoes(results)
 
 ## Composed plots — transcript structure meets quantification
 
-Run these snippets in order from the repository root. Each row pairs an exon model with a measurement of the same transcript. Colour highlights exonic regions that differ among the displayed models. The examples below use the bundled mouse annotation and the raw counts loaded above.
+Run these snippets in order from the repository root. The left-hand panels show the two most abundant transcripts for each gene, with one colour per transcript. The examples use the bundled mouse annotation and the raw counts loaded above.
 
 ```python
 from allos import composed_plots as cp
@@ -65,11 +65,11 @@ from examples.readme_figures import COLORS, LABELS, SHORT
 
 td = TranscriptData(str(mouse_gtf()))
 common = dict(
-    transcript_data=td, adata=adata, group_col="cell_type",
+    transcript_data=td, adata=adata, group_col="cell_type", top_n=2,
     visible_groups=list(LABELS), group_labels=SHORT, label_rot=0,
     group_color_map=COLORS,
-    publication=cp.PublicationStyle(8.7, 3.6, font_size=8.5, panel_bounds=(0.415, 0.84),
-                                    font_family="Liberation Sans", highlight_differences=True),
+    publication=cp.PublicationStyle(8.7, 3.0, font_size=8.5, panel_bounds=(0.415, 0.84),
+                                    font_family="Liberation Sans"),
 )
 ```
 
@@ -79,7 +79,7 @@ Each tile shows the fraction of a gene’s pooled counts assigned to that transc
 
 ```python
 fig, *_ = cp.plot_isoform_heatmap_composed(
-    **common, gene_id="Pkm", top_n=2, add_gex_band=True,
+    **common, gene_id="Pkm", add_gex_band=True,
     add_group_color_band=True, show_percentages=True,
 )
 ```
@@ -94,12 +94,12 @@ fig, *_ = cp.plot_isoform_heatmap_composed(
 Colour shows pooled PSI. Dot area shows the fraction of cells in the group whose individual PSI exceeds 5%.
 
 ```python
-fig, *_ = cp.plot_isoform_dot_composed(**common, gene_id="Clta", top_n=3)
+fig, *_ = cp.plot_isoform_dot_composed(**common, gene_id="Clta")
 ```
 
 <p align="center">
   <img src="resources/readme_figs/dotplot_clta.png" alt="Clta isoform usage and prevalence across eight cell types" width="820"/>
-  <br/><sub><em>The third Clta transcript is most prevalent in Cajal–Retzius cells.</em></sub>
+  <br/><sub><em>The leading Clta transcript differs between radial glia and mature glutamatergic neurons.</em></sub>
 </p>
 
 ### Violin
@@ -107,7 +107,7 @@ fig, *_ = cp.plot_isoform_dot_composed(**common, gene_id="Clta", top_n=3)
 Violin widths show how often cells have a given transcript count. Horizontal marks indicate mean counts, and the vertical axis uses log(1 + count) spacing.
 
 ```python
-fig, *_ = cp.plot_isoform_violin_composed(**common, gene_id="Myl6", top_n=2)
+fig, *_ = cp.plot_isoform_violin_composed(**common, gene_id="Myl6")
 ```
 
 <p align="center">
@@ -116,11 +116,11 @@ fig, *_ = cp.plot_isoform_violin_composed(**common, gene_id="Myl6", top_n=2)
 
 ### Stacked bar
 
-Each column represents all *Clta* counts in one cell type. Grey collects the remaining isoforms so the three displayed transcripts retain their share of the full gene total.
+Each column represents all *Clta* counts in one cell type. Blue and orange show the two most abundant transcripts across the dataset. Grey groups all remaining isoforms.
 
 ```python
 fig, *_ = cp.plot_isoform_stacked_bar_composed(
-    **common, gene_id="Clta", top_n=3, show_percentages=True,
+    **common, gene_id="Clta", show_percentages=True,
 )
 ```
 
@@ -166,12 +166,12 @@ Each point represents one library’s pooled PSI within a cell type. These two l
 
 ```python
 fig, *_ = cp.plot_isoform_replicates_composed(
-    **common, gene_id="Clta", transcripts=ids, replicate_col="batch", box_overlay=False,
+    **common, gene_id="Clta", replicate_col="batch", box_overlay=False,
 )
 ```
 
 <p align="center">
-  <img src="resources/readme_figs/replicates_clta.png" alt="Per-library Clta fractions for eight cell types and three transcripts" width="820"/>
+  <img src="resources/readme_figs/replicates_clta.png" alt="Per-library Clta fractions for eight cell types and two transcripts" width="820"/>
 </p>
 
 ---

@@ -107,31 +107,28 @@ def composed(adata, td, out):
             "heatmap_pkm",
             cp.plot_isoform_heatmap_composed,
             "Pkm",
-            2,
             2.85,
             {"add_gex_band": True, "show_percentages": True},
         ),
-        ("dotplot_clta", cp.plot_isoform_dot_composed, "Clta", 3, 3.6, {}),
-        ("violin_myl6", cp.plot_isoform_violin_composed, "Myl6", 2, 3.4, {}),
+        ("dotplot_clta", cp.plot_isoform_dot_composed, "Clta", 3.0, {}),
+        ("violin_myl6", cp.plot_isoform_violin_composed, "Myl6", 3.4, {}),
         (
             "stacked_bar_clta",
             cp.plot_isoform_stacked_bar_composed,
             "Clta",
-            3,
-            3.4,
+            3.0,
             {"show_percentages": True},
         ),
         (
             "replicates_clta",
             cp.plot_isoform_replicates_composed,
             "Clta",
-            3,
-            3.6,
+            3.0,
             {"replicate_col": "batch", "box_overlay": False, "point_size": 4.5},
         ),
     ]
-    for name, plot, gene, n, height, options in settings:
-        ids = top_ids(adata, gene, n)
+    for name, plot, gene, height, options in settings:
+        ids = top_ids(adata, gene, 2)
         fig, selected, groups, *_ = plot(
             transcript_data=td,
             adata=adata,
@@ -149,11 +146,10 @@ def composed(adata, td, out):
                 font_size=8.5,
                 font_family="Liberation Sans",
                 panel_bounds=(0.415, 0.84),
-                highlight_differences=True,
             ),
             **options,
         )
-        assert list(selected[:n]) == ids and list(groups) == list(LABELS)
+        assert list(selected[: len(ids)]) == ids and list(groups) == list(LABELS)
         save(fig, out, name)
 
 
