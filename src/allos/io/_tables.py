@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ._core import GeneSymbols, _check_counts, from_counts
+from ._core import GeneSymbols, _check_counts, _membership, from_counts
 
 _BLOCK_VALUES = 250_000
 
@@ -110,11 +110,7 @@ def read_sicelore(
     other = counts[:, unassigned]
     if len(codes) != len(labels):
         # Collapse repeated undef rows within each gene without a dense cells × genes table.
-        group = sparse.csr_matrix(
-            (np.ones(len(codes), dtype=np.int64), (np.arange(len(codes)), codes)),
-            shape=(len(codes), len(labels)),
-        )
-        other = other @ group
+        other = other @ _membership(codes, len(labels))
     adata.obsm["unassigned"] = other
     adata.uns["unassigned_genes"] = labels.tolist()
     return adata

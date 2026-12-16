@@ -84,6 +84,17 @@ print(clta.transcript_lengths_table())
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
 
+## Sum transcript counts by gene
+
+```python
+section = al.datasets.mouse_spatial(full_section=True)
+gdata = al.get.gene_counts(section)
+total = al.get.gene_counts(section, include_unassigned=True)
+print(gdata[:, "Myl6"].X.sum(), total[:, "Myl6"].X.sum())  # 9719 11790
+```
+
+By default, the new AnnData contains the gene totals used for isoform usage. For gene expression, `include_unassigned=True` adds molecules assigned to a gene without a transcript assignment. The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) compares both totals. You can normalise `gdata.X` independently of `gdata.layers["counts"]` and the original transcript data.
+
 ## Inspect isoform usage
 
 Use the same counts as the plots, with or without a GTF. The table includes all measured transcripts of the gene by default. Set `top_n=2` to match the default plot for the same groups.

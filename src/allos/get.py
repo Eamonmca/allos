@@ -1,12 +1,15 @@
 """Retrieve count summaries and transcript models from AnnData."""
 
+from copy import deepcopy
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from . import _genes
 from ._usage import usage as _usage
-from .transcript_data import COORDINATES, MODELS, SCHEMA, TranscriptData, _check_locus
+from .transcript_data import TranscriptData
 
 
 def transcripts(
@@ -18,41 +21,10 @@ def transcripts(
     Use the complete count matrix to calculate gene totals or transcript usage.
     A FASTA supplied for sequence queries remains external to AnnData.
     """
-    if MODELS not in adata.varm:
-        raise ValueError("No transcript models. Call al.pp.annotate_transcripts(adata, gtf) first.")
-    meta = adata.uns.get("allos", {})
-    if (
-        not isinstance(meta, dict)
-        or meta.get("schema") != SCHEMA
-        or meta.get("coordinates") != COORDINATES
-        or not meta.get("gtf_sha256")
-    ):
-        raise ValueError("Missing or unsupported Allos transcript metadata.")
-    table = adata.varm[MODELS]
-    if not isinstance(table, pd.DataFrame) or not {
-        "reference_id",
-        "chrom",
-        "strand",
-        "gene_id",
-        "transcript_name",
-        "biotype",
-        "protein_id",
-        "intervals",
-    }.issubset(table):
-        raise ValueError("Incomplete Allos transcript table.")
-    if not adata.var_names.is_unique or "gene_symbol" not in adata.var:
-        raise ValueError("Expected unique transcript IDs and var['gene_symbol'].")
-    ids = table["reference_id"]
-    matched = ids.ne("")
-    if ids.isna().any() or not pd.Index(ids[matched]).equals(adata.var_names[matched]):
-        raise ValueError("Transcript IDs changed after annotation. Attach the correct GTF again.")
+    table, matched = _genes.checked_models(adata)
+    meta = adata.uns["allos"]
     if gene is not None:
-        symbols = adata.var["gene_symbol"].eq(gene)
-        if symbols.any():
-            _check_locus(table.loc[symbols, "gene_id"], gene)
-            matched &= symbols
-        else:
-            matched &= table["gene_id"].eq(gene) & (gene != "")
+        matched &= _genes.gene_mask(adata, gene, models=table)
     frame = table.loc[matched].drop(columns="reference_id")
     frame["gene_symbol"] = adata.var.loc[matched, "gene_symbol"].astype(object)
     return TranscriptData._from_table(frame, meta["gtf_sha256"], reference_fasta)
@@ -77,7 +49,7 @@ def isoform_usage(
         AnnData with transcript IDs in var_names and gene symbols in var["gene_symbol"].
         No GTF is required. The input is unchanged.
     gene
-        Gene symbol, or a stable ID from var["gene_id"].
+        Gene symbol, or a stable ID from var["gene_id"] or attached models.
     groupby
         Column in obs. Omit for one result per cell or spot. Within each group,
         sum counts before dividing, so observations with more gene counts carry
@@ -116,3 +88,53 @@ def isoform_usage(
         adata, gene, groupby, top_n=top_n, transcripts=transcripts, groups=groups, layer=layer
     )
     return result.table(adata, groupby, replicate)
+
+
+def gene_counts(
+    adata: AnnData, *, layer: str = "counts", include_unassigned: bool = False
+) -> AnnData:
+    """Sum transcript counts into a new gene-level AnnData.
+
+    Parameters
+    ----------
+    adata
+        Transcript counts with gene symbols in var["gene_symbol"]. Optional
+        gene IDs in var["gene_id"] or attached models distinguish shared symbols.
+    layer
+        Named layer of unnormalised whole counts. X is never used.
+    include_unassigned
+        Add gene-labelled counts from obsm["unassigned"] for the measured
+        genes. Requires a labelled DataFrame or matching uns["unassigned_genes"].
+        Counts outside the measured genes are excluded with a warning.
+
+    Returns
+    -------
+    anndata.AnnData
+        Independent integer CSR matrices in X and layers["counts"]. Genes follow
+        first appearance. Their names are symbols, or stable IDs for shared
+        symbols. Observation metadata, embeddings and spatial coordinates are
+        copied. The default counts match the denominators of isoform_usage.
+    """
+    if not isinstance(include_unassigned, (bool, np.bool_)):
+        raise TypeError("include_unassigned must be True or False.")
+    codes, var = _genes.gene_map(adata)
+    counts = _genes.aggregate(_genes.count_layer(adata, layer), codes, len(var))
+    if include_unassigned:
+        counts = counts + _genes.unassigned_counts(adata, var)
+        if (counts.data < 0).any():
+            raise ValueError("Combined counts exceed the supported int64 range.")
+    result = AnnData(
+        X=counts.copy(),
+        layers={"counts": counts},
+        obs=adata.obs.copy(),
+        var=var,
+        obsm={key: value.copy() for key, value in adata.obsm.items() if key != "unassigned"},
+    )
+    if "spatial" in adata.uns:
+        result.uns["spatial"] = deepcopy(adata.uns["spatial"])
+    result.uns["allos"] = {
+        "feature_type": "gene",
+        "source_layer": layer,
+        "include_unassigned": include_unassigned,
+    }
+    return result

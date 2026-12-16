@@ -12,6 +12,14 @@ from scipy import sparse
 GeneSymbols = str | Mapping[str, str] | pd.Series
 
 
+def _membership(codes, size):
+    """Sparse membership matrix for summing transcript columns or pooling observations."""
+    rows = np.flatnonzero(codes >= 0)
+    return sparse.csr_matrix(
+        (np.ones(len(rows), dtype=np.int64), (rows, codes[rows])), shape=(len(codes), size)
+    )
+
+
 def _check_counts(matrix) -> None:
     """Check all stored values without expanding sparse matrices."""
     if matrix.ndim != 2:

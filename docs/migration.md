@@ -101,17 +101,34 @@ The grouping columns keep their original names. Each row has `gene_symbol`, `tra
 
 By default the table keeps all measured transcripts in feature order. Pass `groups=` to restrict and order groups, `transcripts=` for exact IDs in your preferred order, or `top_n=2` for the plot default. Selection leaves the full gene total intact. When ranking is needed, covered groups contribute equally, before splitting by replicate. Without `groupby`, covered cells or spots contribute equally. Explicit IDs take precedence over `top_n`.
 
+## 6. Gene counts
+
+**Draft for review.** `al.get.gene_counts(adata)` replaces `get_sot_gene_matrix`. It returns a new AnnData with a sparse integer count matrix and an independent copy in `layers["counts"]`. Raw transcript counts come from `layer="counts"` by default. The input stays unchanged.
+
+Gene names follow first appearance in the transcript matrix. Allos uses the symbol as the index when it identifies a single gene. If two genes share a symbol, their stable IDs become the index for those genes. Provide an ID for every transcript of a shared symbol. The same mapping resolves symbols and IDs in usage tables, plots and attached model queries. Where a single ID is known, a transcript without a model still contributes to the gene total. The output retains `var["gene_symbol"]` and, when available, `var["gene_id"]`. An empty ID means unknown.
+
+The [spatial tutorial](tutorials/02_spatial_counts.ipynb) compares the two choices for *Myl6* across the CBS1 section.
+
+| Call | Included counts | Total |
+| --- | --- | ---: |
+| `al.get.gene_counts(section)` | All ten measured transcripts, including eight without models | 9,719 |
+| `al.get.gene_counts(section, include_unassigned=True)` | Those transcripts plus 2,071 molecules assigned only to the gene | 11,790 |
+
+The second call requires gene-labelled counts in `obsm["unassigned"]`. Allos aligns DataFrame columns or the SiCeLoRe reader's `uns["unassigned_genes"]` by symbol or stable ID. A warning reports counts excluded for genes outside the current transcript matrix. IsoQuant sample summaries never enter gene counts. PSI always uses assigned counts.
+
+The result copies `obs`, observation embeddings, spatial coordinates and `uns["spatial"]` when available. `uns["allos"]` records the feature type, source layer and unassigned count choice. Transcript models, the separate unassigned table and transcript-specific analysis results stay on the original object. Save the gene object with `gdata.write_h5ad("genes.h5ad")`.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 6. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
-| 7. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
-| 8. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
-| 9. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 10. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 11. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 7. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
+| 8. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
+| 9. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 10. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
+| 11. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 12. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

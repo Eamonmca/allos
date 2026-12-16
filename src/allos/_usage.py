@@ -7,8 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from .io._core import _check_counts
-from .transcript_data import _check_locus
+from ._genes import count_layer, gene_mask
+from .io._core import _check_counts, _membership
 
 
 def _dense(matrix):
@@ -22,9 +22,7 @@ def _ratio(values, totals):
 
 def _pool(values, totals, codes, size):
     """Sum numerators and denominators separately. A code of -1 excludes a row."""
-    rows = np.flatnonzero(codes >= 0)
-    weights = np.ones(len(rows), dtype=np.int64)
-    bins = sparse.csr_matrix((weights, (codes[rows], rows)), shape=(size, len(codes)))
+    bins = _membership(codes, size).T
     return _dense(bins @ values), bins @ totals
 
 
@@ -129,29 +127,6 @@ def _select(labels, requested, key):
     return selection
 
 
-def _gene_mask(adata, gene):
-    if not isinstance(gene, str) or not gene.strip():
-        raise ValueError("Provide one gene symbol or stable gene ID.")
-    if not adata.var_names.is_unique or "gene_symbol" not in adata.var:
-        raise ValueError("Expected unique transcript IDs and var['gene_symbol'].")
-    symbols = adata.var["gene_symbol"]
-    mask = symbols.eq(gene).fillna(False)
-    if "gene_id" in adata.var:
-        if mask.any():
-            _check_locus(adata.var.loc[mask, "gene_id"], gene)
-        elif gene:
-            mask = adata.var["gene_id"].eq(gene).fillna(False)
-            if symbols[mask].nunique() > 1:
-                raise ValueError(f"Multiple gene symbols for {gene!r}.")
-    if not mask.any():
-        raise ValueError(f"Unknown gene {gene!r}.")
-    if symbols[mask].isna().any() or not all(
-        isinstance(s, str) and s.strip() for s in symbols[mask]
-    ):
-        raise ValueError("Every measured transcript needs a nonempty gene_symbol.")
-    return mask.to_numpy(dtype=bool)
-
-
 def _groups(adata, groupby, groups):
     if groupby is None:
         if groups is not None:
@@ -173,16 +148,9 @@ def _groups(adata, groupby, groups):
 def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer="counts") -> Usage:
     """Pool all measured isoforms of the gene, then select which rows to show."""
     groups, codes = _groups(adata, groupby, groups)
-    mask = _gene_mask(adata, gene)
+    mask = gene_mask(adata, gene)
     ids = adata.var_names[mask]
-    # Some AnnData versions expose X as layers[None]. Only named layers hold counts.
-    if not isinstance(layer, str) or layer not in adata.layers:
-        raise ValueError(f"Missing counts layer {layer!r}.")
-    counts = adata.layers[layer][:, mask]
-    _check_counts(counts)
-    if counts.sum(dtype=np.float64) >= 2**63:
-        raise ValueError("Gene counts exceed the supported int64 range.")
-    counts = counts.astype(np.int64, copy=False)
+    counts = count_layer(adata, layer, mask)
     totals = np.asarray(counts.sum(axis=1)).ravel()
     if groupby is None:
         pooled, gene_counts = counts, totals

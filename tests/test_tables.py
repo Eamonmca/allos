@@ -62,6 +62,11 @@ def test_sicelore_stable_ids_and_unassigned_counts(tmp_path):
     assert a.var.loc["T.1"].to_dict() == {"gene_id": gene, "gene_symbol": "Myl6"}
     assert a.uns["unassigned_genes"] == [gene]
     assert a.layers["counts"].sum() == 2 and a.obsm["unassigned"].sum() == 4
+    a.write_h5ad(tmp_path / "sicelore.h5ad")
+    saved = ad.read_h5ad(tmp_path / "sicelore.h5ad")
+    genes = al.get.gene_counts(saved, include_unassigned=True)
+    assert genes.var.at["Myl6", "gene_id"] == gene
+    assert genes.X[0, 0] == 6 and saved.layers["counts"].sum() == 2
 
 
 def test_flames_native_example():
