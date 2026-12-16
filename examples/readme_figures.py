@@ -207,6 +207,62 @@ def myl6_coverage():
     )
 
 
+def _myl6_sequence(fig, proteins, colors, style):
+    """Mark the last 12 residues on the minus strand and show their sequences N to C."""
+    # Keep the existing Allos tracks at their original physical size above the alignment.
+    height = style.height + 1.24
+    ratio = style.height / height
+    fig.set_figheight(height)
+    shift = matplotlib.transforms.Affine2D().scale(1, ratio).translate(0, 1 - ratio)
+    for artist in fig.texts + fig.artists:
+        artist.set_transform(shift + fig.transFigure)
+
+    length, window = proteins[0]["length"], 12
+    start = length - window + 1
+    span = window / length
+    ink, muted = "#243741", "#586974"
+    font = {"fontfamily": style.font_family, "va": "center", "color": ink}
+    for ax in fig.axes:
+        ax.set_position(ax.get_position().transformed(shift))
+        for text in ax.texts:
+            name = text.get_gid() or ""
+            if name.startswith("protein-name-"):
+                text.set_weight("bold")
+            elif name.startswith("transcript-id--protein-"):
+                text.set(size=8.7, color=muted)
+        # A bracket replaces the terminal tick so it cannot collide with the zoom range.
+        ax.plot([0, 0, span, span], [0.55, 0.59, 0.59, 0.55], lw=0.8, color=muted, clip_on=False)
+        ticks = [(span / 2, f"{start}–{length}")]
+        for pos in (100, 50, 1):
+            x = 1 - (pos - 0.5) / length
+            ax.plot([x, x], [0.52, 0.56], lw=0.5, color=muted)
+            ticks.append((x, str(pos)))
+        for x, label in ticks:
+            ax.text(x, 0.66, label, ha="center", fontsize=8.5, **font)
+
+    bounds = fig.axes[0].get_position()
+    ax = fig.add_axes((bounds.x0, 0.12 / height, bounds.width, 1.08 / height), label="sequence")
+    ax.set_axis_off()
+    ax.set(xlim=(start - 0.5, length + 0.5), ylim=(0, 3.2))
+    margin = next(t.get_position()[0] for t in fig.texts if t.get_gid() == "gene")
+    left = start - 0.5 + (margin - bounds.x0) * window / bounds.width
+    ax.plot([left, length + 0.5], [3.2, 3.2], lw=0.7, color="#cfdbde", clip_on=False)
+    ax.text(left, 2.52, "C-terminus  ·  N → C", fontsize=10, weight="bold", **font)
+    for i, protein in enumerate(proteins):
+        ax.text(left, 1.5 - i, protein["name"], fontsize=10, **font)
+    for pos in range(start, length + 1):
+        pair = [p["sequence"][pos - 1] for p in proteins]
+        changed = pair[0] != pair[1]
+        weight = "bold" if changed else "normal"
+        ax.text(pos, 2.52, str(pos), ha="center", fontsize=9, weight=weight, **font)
+        for i, (aa, color) in enumerate(zip(pair, colors)):
+            y = 1.5 - i
+            bg = color if changed else "#edf1f3"
+            fg = ("white" if i == 0 else ink) if changed else muted
+            ax.add_patch(plt.Rectangle((pos - 0.48, y - 0.46), 0.96, 0.92, fc=bg, lw=0))
+            ax.text(pos, y, aa, ha="center", fontsize=11.3, weight=weight, **(font | {"color": fg}))
+
+
 def myl6_domains(td):
     """Combine the bundled sequence comparison with sequence-matched SMART annotations."""
     # Ensembl overlap/translation/{protein}?feature=protein_feature, 2026-12-16.
@@ -222,24 +278,43 @@ def myl6_domains(td):
             [(11, 39), (88, 116)],
         ),
     }
-    proteins = ProteinAnnotations.example("Myl6").records(show_candidates=True)
+    annotations = ProteinAnnotations.example("Myl6")
+    proteins = dict(sorted(annotations.records().items()))
+    if sorted(r["protein_id"].split(".")[0] for r in proteins.values()) != sorted(features):
+        raise ValueError("The Myl6 comparison requires the two reference translations.")
+    colors = dict(zip(proteins, ["#0072B2", "#E69F00"]))
+    shared = set.intersection(*(set(intervals) for _, intervals in features.values()))
     for rec in proteins.values():
         pid = rec["protein_id"].split(".")[0]
         digest, intervals = features[pid]
         if rec["sequence_sha256"] != digest:
             raise ValueError(f"Refresh the SMART annotations for {pid} before plotting.")
-        rec["raw_features"] = [
-            {"id": "SM00054", "source": "SMART", "start": start, "end": end}
+        rec["features"] = [
+            {
+                "id": "SM00054",
+                "source": "SMART",
+                "start": start,
+                "end": end,
+                "label": f"EF-hand  {start}–{end}",
+                "color": "#A5D9CC" if (start, end) in shared else "#006F68",
+            }
             for start, end in intervals
         ]
-    return plot_protein_tracks(
+    style = cp.PublicationStyle(
+        8.7, 2.95, font_size=9.5, font_family="Liberation Sans", defer_draw=True
+    )
+    fig = plot_protein_tracks(
         td,
         "Myl6",
-        dict(sorted(proteins.items())),
-        id_prefixes=["SM00054"],
+        proteins,
+        colors=colors,
         label_mode="inline",
-        publication=cp.PublicationStyle(8.7, 3.2, font_size=8.5, font_family="Liberation Sans"),
+        show_aa_ticks=False,
+        publication=style,
     )
+    peptides = [annotations.protein(rec["protein_id"]) for rec in proteins.values()]
+    _myl6_sequence(fig, peptides, colors.values(), style)
+    return fig
 
 
 def header(td, ids, out):
@@ -382,7 +457,10 @@ def main():
     composed(adata, td, out)
     maps(adata, td, out)
     save(myl6_coverage(), out, "coverage_myl6")
-    save(myl6_domains(td), out, "protein_myl6")
+    protein = myl6_domains(td)
+    with matplotlib.rc_context({"svg.hashsalt": "allos-myl6"}):
+        protein.savefig(out / "protein_myl6.svg", metadata={"Date": None}, facecolor="white")
+    save(protein, out, "protein_myl6")
     if not args.skip_benchmark:
         save(benchmark(adata), out, "benchmark")
 

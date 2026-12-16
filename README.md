@@ -195,7 +195,7 @@ fig = myl6_coverage()
 
 ## Protein domain overlay
 
-The two *Myl6* transcripts encode proteins of the same length (151 amino acids). The [figure helper](examples/readme_figures.py) combines the bundled sequences with SMART EF-hand matches (SM00054) retrieved from Ensembl. It checks each sequence fingerprint before placing the annotations.
+*Myl6-206* includes the 45-base cassette exon shown in the read tracks above. Translation stops within that exon. Both proteins are **151 amino acids long**, with five differences near the C-terminus.
 
 ```python
 from examples.readme_figures import myl6_domains
@@ -204,11 +204,11 @@ fig = myl6_domains(td)
 ```
 
 <p align="center">
-  <img src="resources/readme_figs/protein_myl6.png" alt="Myl6-201 has three SMART EF-hand matches and Myl6-206 has two. Both proteins are aligned with their coding exons." width="820"/>
-  <br/><sub><em>Only Myl6-201 has a SMART match at residues 123–151. The dashed interval spans the five sequence differences at residues 143, 144, 147, 148 and 150.</em></sub>
+  <img src="resources/readme_figs/protein_myl6.png" alt="Myl6-201 has three SMART EF-hand matches and Myl6-206 has two. At residues 143, 144, 147, 148 and 150, the two sequences differ by E/A, L/F, M/H, V/I and N/S respectively." width="820"/>
+  <br/><sub><em>Only Myl6-201 has a SMART EF-hand match at residues 123–151 (dark teal). The brackets mark the 12 residues shown below, with the five differences in blue and orange.</em> · <a href="resources/readme_figs/protein_myl6.svg">Editable SVG</a></sub>
 </p>
 
-The difference in annotation alone cannot establish loss of function. For a live lookup, use `ProteinData(td, provider="ensembl")` from `allos.protein_data`. The built-in `plot_protein_example("Myl6")` shows the sequence comparison alone.
+The [figure helper](examples/readme_figures.py) checks each protein sequence against its Ensembl fingerprint before plotting SMART matches (SM00054). A missing match alone cannot establish loss of function. For a live lookup, use `ProteinData(td, provider="ensembl")` from `allos.protein_data`. The built-in `plot_protein_example("Myl6")` shows the sequence comparison alone.
 
 ---
 
