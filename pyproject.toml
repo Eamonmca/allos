@@ -7,24 +7,29 @@ name = "allos"
 version = "0.2.0.dev0"
 description = "Isoform-resolved single-cell and spatial transcriptomics with AnnData"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11,<3.14"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{name = "Anna Diamant", email = "diamant.anya@gmail.com"}]
 keywords = ["anndata", "single-cell", "spatial", "long-read", "isoforms"]
 dependencies = [
     "anndata>=0.11",
-    "numpy>=1.23",
-    "pandas>=2.1",
-    "scipy>=1.11",
+    "matplotlib>=3.10.3",
+    "numpy>=2.3",
+    "pandas>=2.3",
+    "pysam>=0.23.3",
+    "scipy>=1.15.3",
+    "seaborn>=0.13.2",
+    "trackplot>=0.7.1,<0.8",
 ]
 
 [project.optional-dependencies]
-fasta = ["pysam>=0.22"]
-plot = ["matplotlib>=3.8", "seaborn>=0.13.2"]
-scanpy = ["matplotlib>=3.8", "seaborn>=0.13.2", "scanpy>=1.10"]
-test = ["pytest>=8", "pysam>=0.22", "ipython>=8", "nbformat>=5.10", "matplotlib>=3.8", "seaborn>=0.13.2"]
-tutorials = ["ipykernel>=6", "matplotlib>=3.8", "seaborn>=0.13.2", "scanpy>=1.10"]
+# Keep older notebook install commands working.
+fasta = []
+plot = []
+scanpy = ["scanpy>=1.10"]
+test = ["pytest>=8", "ipython>=8", "nbformat>=5.10"]
+tutorials = ["ipykernel>=6", "scanpy>=1.10"]
 dev = ["build>=1.2", "ruff>=0.9"]
 
 [project.urls]

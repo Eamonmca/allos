@@ -13,7 +13,7 @@ from matplotlib.lines import Line2D
 from .._coordinates import coordinates, plot_values
 from .._density import _positive, weighted_density
 from ._spatial import _scanpy
-from ._style import GRID, INK, ISOFORM_COLORS, MUTED, STYLE, display, observation_unit
+from ._style import GRID, INK, ISOFORM_COLORS, MUTED, STYLE, _span, display, observation_unit
 from ._tracks import _scale, draw_model, models_for
 
 _MISSING = "#b6bac1"
@@ -148,16 +148,6 @@ def _heading(fig, gene, models, scale, artist, legend):
     fig.text(0.2 / w, 1 - title_y / h, gene, fontsize=16, fontstyle="italic")
     cax = fig.add_axes([right / w, 1 - 0.40 / h, length / w, 0.09 / h])
     _key(fig, artist, *legend, cax=cax)
-
-
-def _span(labels, size):
-    """Measure proportional text in inches, including long novel IDs."""
-    from matplotlib.font_manager import FontProperties
-    from matplotlib.textpath import TextToPath
-
-    font = FontProperties(size=size)
-    measure = TextToPath().get_text_width_height_descent
-    return max(measure(t, font, ismath=False)[0] for t in labels) / 72
 
 
 def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsize):

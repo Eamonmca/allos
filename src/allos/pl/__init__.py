@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 __all__ = [
+    "coverage",
+    "read_structures",
     "isoform_embedding",
     "isoform_density",
     "isoform_heatmap",
@@ -41,12 +43,7 @@ __all__ = [
 
 
 def _renderer(module="_render", function="render"):
-    try:
-        return getattr(import_module(f".{module}", __name__), function)
-    except ModuleNotFoundError as e:
-        if e.name == "matplotlib":
-            raise ImportError("Install plotting support with pip install 'allos[plot]'.") from e
-        raise
+    return getattr(import_module(f".{module}", __name__), function)
 
 
 def _plot(
@@ -598,4 +595,114 @@ def compare_gene_counts(
         other_layer=other_layer,
         scale=scale,
         figsize=figsize,
+    )
+
+
+def coverage(
+    adata,
+    gene,
+    *,
+    bam,
+    groupby=None,
+    groups=None,
+    transcript_data=None,
+    transcripts=None,
+    top_n=2,
+    layer="counts",
+    barcode_key=None,
+    barcode_tag="CB",
+    min_mapq=0,
+    padding=60,
+    intron_scale=0.3,
+    show_junctions=True,
+    palette=None,
+    figsize=None,
+    show=None,
+) -> Figure | list[Axes] | None:
+    """Draw raw aligned-read depth and splice junction support with Trackplot.
+
+    Pass an indexed BAM from one sample. Match ``barcode_tag`` exactly to
+    observation names or the ``barcode_key`` column. Without ``groupby``, pool
+    matched cells. Only primary alignments meeting ``min_mapq`` contribute.
+    Arcs show the number of reads spanning a CIGAR N. These are not UMI counts.
+
+    With AnnData, ``top_n`` follows isoform usage in the selected groups.
+    A barcode-indexed DataFrame needs ``transcript_data`` and uses GTF order.
+    Pass ``transcripts`` for explicit IDs or ``top_n=None`` for all. The selection
+    affects only the annotation. Padding is in bases. Use ``intron_scale=1``
+    for an uncompressed genomic axis. See Zhang et al. (2023), doi:10.1371/journal.pcbi.1011477.
+    """
+    return _renderer("_coverage")(
+        "coverage",
+        adata,
+        gene,
+        bam,
+        groupby=groupby,
+        groups=groups,
+        transcript_data=transcript_data,
+        transcripts=transcripts,
+        top_n=top_n,
+        layer=layer,
+        barcode_key=barcode_key,
+        barcode_tag=barcode_tag,
+        min_mapq=min_mapq,
+        padding=padding,
+        intron_scale=intron_scale,
+        show_junctions=show_junctions,
+        palette=palette,
+        figsize=figsize,
+        show=show,
+    )
+
+
+def read_structures(
+    adata,
+    gene,
+    *,
+    bam,
+    groupby=None,
+    groups=None,
+    transcript_data=None,
+    transcripts=None,
+    top_n=2,
+    layer="counts",
+    barcode_key=None,
+    barcode_tag="CB",
+    min_mapq=0,
+    padding=60,
+    intron_scale=0.3,
+    max_reads=50,
+    random_state=0,
+    palette=None,
+    figsize=None,
+    show=None,
+) -> Figure | list[Axes] | None:
+    """Draw primary BAM alignments as individual Trackplot rows.
+
+    The same barcode, locus and transcript rules apply as in ``coverage``.
+    Each block is aligned sequence and each connector is a splice junction.
+    At most ``max_reads`` alignments per group are sampled using ``random_state``.
+    Use ``None`` to display every alignment. This does not change coverage.
+    """
+    return _renderer("_coverage")(
+        "read_structures",
+        adata,
+        gene,
+        bam,
+        groupby=groupby,
+        groups=groups,
+        transcript_data=transcript_data,
+        transcripts=transcripts,
+        top_n=top_n,
+        layer=layer,
+        barcode_key=barcode_key,
+        barcode_tag=barcode_tag,
+        min_mapq=min_mapq,
+        padding=padding,
+        intron_scale=intron_scale,
+        max_reads=max_reads,
+        random_state=random_state,
+        palette=palette,
+        figsize=figsize,
+        show=show,
     )

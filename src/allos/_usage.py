@@ -150,6 +150,11 @@ def _groups(adata, groupby, groups):
     return groups, groups.get_indexer(labels)
 
 
+def _check_top_n(top_n):
+    if isinstance(top_n, bool) or not isinstance(top_n, (int, np.integer)) or top_n <= 0:
+        raise ValueError("top_n must be a positive integer or None.")
+
+
 def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer="counts") -> Usage:
     """Pool all measured isoforms of the gene, then select which rows to show."""
     groups, codes = _groups(adata, groupby, groups)
@@ -175,8 +180,7 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
 
     shown = _select(ids, transcripts, "transcripts")
     if transcripts is None and top_n is not None:
-        if isinstance(top_n, bool) or not isinstance(top_n, (int, np.integer)) or top_n <= 0:
-            raise ValueError("top_n must be a positive integer or None.")
+        _check_top_n(top_n)
         # Summing fractions gives the same ranking as averaging over covered rows.
         weights = np.divide(1.0, gene_counts, out=np.zeros(len(groups)), where=gene_counts > 0)
         scores = pooled.T @ weights

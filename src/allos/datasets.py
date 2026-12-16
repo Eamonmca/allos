@@ -121,8 +121,9 @@ def mouse_bam() -> tuple[Path, pd.DataFrame]:
         The BAM with an adjacent BAI index. The 62 reads retain their aligned
         coordinates and CIGAR strings. Sequences and qualities were removed.
     cells : pandas.DataFrame
-        Fresh labels for 47 cells, indexed by the BAM's CB tag. The original
-        barcode, sample and cell type are available as columns.
+        Labels for 47 cells, indexed by the BAM's CB tag. The barcode
+        column holds aliases such as ``cell000``, specific to this BAM.
+        They cannot be joined to the original barcodes in mouse_e18.
     """
     cells = pd.read_csv(_MOUSE / "cells.tsv", sep="\t").set_index("barcode", drop=False)
     return _MOUSE / "reads.bam", cells

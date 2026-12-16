@@ -9,7 +9,7 @@ from ..transcript_data import MODELS, TranscriptData
 from ._style import INK, MUTED
 
 
-def models_for(adata, data, gene, transcript_data):
+def models_for(adata, data, gene, transcript_data, *, all_measured=False):
     """Match exact IDs and check the whole measured gene before selecting tracks."""
     if transcript_data is None:
         if MODELS not in adata.varm:
@@ -32,20 +32,23 @@ def models_for(adata, data, gene, transcript_data):
         if info["gene_id"]:
             genes.add(info["gene_id"])
         loci.add((info["chromosome"], info["strand"]))
-        if tid in data.ids:
+        if all_measured or tid in data.ids:
             models[tid] = transcript_data.arrays(tid)
     if len(genes) > 1 or len(loci) > 1:
         raise ValueError(f"Multiple loci for {gene!r}. Select a single gene ID.")
     return models
 
 
-def _scale(models):
+def _scale(models, *, intron_scale=0.08, padding=0):
     """Compress only sequence that is intronic in every displayed model."""
     exons = np.concatenate([model["exons"] for model in models.values()])
-    ends, inverse = np.unique(exons.ravel(), return_inverse=True)
-    starts, stops = inverse.reshape(-1, 2).T
+    boundaries = exons.ravel()
+    if padding:
+        boundaries = np.r_[boundaries, max(0, exons.min() - padding), exons.max() + padding]
+    ends, inverse = np.unique(boundaries, return_inverse=True)
+    starts, stops = inverse[: exons.size].reshape(-1, 2).T
     depth = np.bincount(starts, minlength=len(ends)) - np.bincount(stops, minlength=len(ends))
-    steps = np.diff(ends) * np.where(depth.cumsum()[:-1] > 0, 1, 0.08)
+    steps = np.diff(ends) * np.where(depth.cumsum()[:-1] > 0, 1, intron_scale)
     x = np.r_[0, steps.cumsum()]
     return ends, x / x[-1]
 

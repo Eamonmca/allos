@@ -2,17 +2,17 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage and inspect aligned reads. Offline mouse datasets are included. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
-With Python 3.10 or later and Git authenticated for this private repository, install the `scverse` branch directly from GitHub.
+With Python 3.11–3.13 and Git authenticated for this private repository, install the `scverse` branch directly from GitHub.
 
 ```bash
-python -m pip install "allos[plot] @ git+https://github.com/Eamonmca/allos.git@scverse"
+python -m pip install "allos @ git+https://github.com/Eamonmca/allos.git@scverse"
 ```
 
-Use `[scanpy]` in place of `[plot]` for tissue maps and UMAPs. Omit the extras for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
+Allos requires Trackplot, pysam, Matplotlib and Seaborn. The command above installs them together. Use `allos[scanpy]` for tissue maps and UMAPs. From a local checkout, use `python -m pip install -e .`.
 
 **[Open the test notebook in Colab](https://colab.research.google.com/github/Eamonmca/allos/blob/scverse/docs/tutorials/06_colab.ipynb)** or [view its source](docs/tutorials/06_colab.ipynb). The notebook uses the private branch, public mouse counts and the repository tests. In Colab, grant this notebook access to a secret named `GITHUB_TOKEN` with read-only Contents access to this repository. Then choose **Runtime → Run all**. Keep the token out of notebook cells.
 
@@ -64,7 +64,7 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_e18("s190")` or `"s951"` | `AnnData` | Seven genes from each E18 source matrix with original cell barcodes. |
 | `al.datasets.mouse_e18("umap")` | `AnnData` | 1,121 cells with counts for seven genes and coordinates calculated from the full libraries. |
-| `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
+| `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | 62 indexed *Myl6* alignments and 47 cell labels keyed by the anonymised CB tag. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
 
@@ -164,7 +164,7 @@ Within each region, Allos sums transcript counts and divides by the total counts
 
 ## Plot isoforms
 
-Install Matplotlib support with `python -m pip install ".[plot]"`. The [draft plotting tutorial](docs/tutorials/05_isoform_plots.ipynb) uses the saved models above.
+The [draft plotting tutorial](docs/tutorials/05_isoform_plots.ipynb) uses the saved models above.
 
 ```python
 fig = al.pl.isoform_heatmap(restored, gene="Clta", groupby="region")
@@ -191,6 +191,21 @@ All seven isoform plots default to `top_n=2`. Set `top_n=3` for another transcri
 
 For usage, set `metric="psi"` and choose a minimum number of gene counts per cell or spot with `min_gene_counts`. Grey marks unavailable PSI. A supported observation with zero counts for the selected transcript has PSI zero. See the [map definitions](docs/migration.md#9-coordinate-plots) for density, normalisation and missing values.
 
+### Inspect coverage and individual reads
+
+The [read evidence tutorial](docs/tutorials/10_read_evidence.ipynb) compares two *Myl6* models with the reads supporting a 45-base cassette exon. Use the cell labels returned with the example BAM. Its anonymised barcodes cannot be matched to the E18 count panels.
+
+```python
+import allos as al
+
+bam, cells = al.datasets.mouse_bam()
+td = al.io.read_gtf(al.datasets.mouse_gtf())
+depth = al.pl.coverage(cells, "Myl6", bam=bam, groupby="cell_type", transcript_data=td)
+reads = al.pl.read_structures(cells, "Myl6", bam=bam, groupby="cell_type", transcript_data=td)
+```
+
+With your own annotated AnnData, use `al.pl.coverage(adata, "Myl6", bam=bam, groupby="cell_type")` and the matching `al.pl.read_structures` call. Supply one indexed BAM from the same library. Both views use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477). See [barcode matching and read counts](docs/migration.md#10-read-evidence) before comparing groups.
+
 ## Spatial isoform counts
 
 ```python
@@ -199,7 +214,7 @@ print(section.shape)  # (2560, 50)
 print(section.layers["counts"].sum())  # 80679
 ```
 
-The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. Install the plotting dependencies with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.
+The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. From a checkout, install Scanpy and a notebook kernel with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.
 
 ## Development
 
@@ -218,5 +233,7 @@ The test workflow builds a source distribution and then a wheel. It installs the
 ## Citation
 
 McAndrew E., Diamant A., Barbry P., Vassaux G., Lebrigand K. (2026). [Allos: an integrated Python toolkit for isoform-level single-cell and spatial in-situ transcriptomics](https://www.biorxiv.org/content/10.64898/2026.03.24.713944v1). bioRxiv.
+
+When publishing coverage or read structure plots, please also cite Zhang Y., Zhou R., Liu L., Chen L., Wang Y. (2023). [Trackplot: A flexible toolkit for combinatorial analysis of genomic data](https://doi.org/10.1371/journal.pcbi.1011477). *PLoS Computational Biology* 19(9), e1011477.
 
 [Apache License 2.0](LICENSE)

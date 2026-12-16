@@ -13,10 +13,7 @@ def fetch_sequence(path: str | Path | None, arrays: dict, feature: str) -> str |
     """Fetch half-open blocks in 5′ to 3′ order. Pysam can create a missing .fai on first use."""
     if path is None or not len(arrays[feature]):
         return None
-    try:
-        import pysam
-    except ImportError as exc:
-        raise ImportError("Install allos[fasta] to query reference sequences.") from exc
+    import pysam
 
     chrom = arrays["chrom"]
     parts = []

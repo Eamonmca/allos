@@ -65,13 +65,13 @@ All readers support gzip. During future module ports, functions requiring counts
 - Attachment matches exact transcript IDs, preserves all count columns and warns about partial coverage. Use the full count set for usage denominators.
 - Range queries return pandas DataFrames. Coordinates are zero-based, end-exclusive and sorted by genomic position. Exon pairs now follow start, end order. Table methods retain full transcript IDs.
 - The standalone reference can supply `gene_symbols=td.gene_symbols` to count readers. A GTF with missing names still needs a source of symbols for those transcripts.
-- Sequence queries use the optional `fasta` extra. Pass `reference_fasta=` when loading a GTF or retrieving the models. The FASTA is opened only for sequence queries and may need a local index.
+- Sequence queries use pysam, included with Allos. Pass `reference_fasta=` when loading a GTF or retrieving the models. The FASTA is opened only for sequence queries and may need a local index.
 - `al.io.from_anndata` imports counts and preserves aligned Allos models. It omits legacy live registrations with a warning. Reattach the GTF explicitly. Use native AnnData I/O for a complete analysis.
 - Pigeon classification and splicing-event analysis remain in the legacy implementation.
 
 ## 4. Basic isoform plots
 
-**Draft for review.** The [plotting tutorial](tutorials/05_isoform_plots.ipynb) uses the bundled spatial section and a separate example with simulated replicates. The `.[plot]` extra includes Matplotlib and Seaborn. Use `.[scanpy]` to include spatial QC. Each function returns a figure.
+**Draft for review.** The [plotting tutorial](tutorials/05_isoform_plots.ipynb) uses the bundled spatial section and a separate example with simulated replicates. Matplotlib and Seaborn are included with Allos. Use `.[scanpy]` to include spatial QC. Each function returns a figure.
 
 | Function in `al.pl` | What it shows |
 | --- | --- |
@@ -266,16 +266,41 @@ For a joined object, the source panel flags distinguish unmeasured IDs from obse
 
 **Density and support.** Each observation contributes one Gaussian weighted linearly by its raw transcript count. This corrects the older `wkde2d` implementation, which applied the weight on both axes. The default bandwidth is the root mean square of the coordinate standard deviations times the number of observations raised to −1/6. Supply `bandwidth` in coordinate units or scale the bandwidth with `adjust`. Up to 512 observations use direct sums. Larger maps use a grid with ten intervals per bandwidth and bilinear interpolation. Density is sampled at the observed coordinates. A high value can reflect local cell density as well as transcript abundance. Use the unsmoothed PSI map for usage.
 
+## 10. Read evidence
+
+**Draft for review.** [Tutorial 10](tutorials/10_read_evidence.ipynb) compares *Myl6* coverage with individual reads across eight cell types. Both functions use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477) (Zhang et al., 2023) for genomic tracks. Allos matches barcodes, counts aligned bases and junctions with pysam, and draws the labelled arcs. Trackplot is required. The former `[plot]` and `[fasta]` extras remain accepted for compatibility.
+
+For an annotated transcript AnnData and a matching indexed BAM, use one library per call.
+
+```python
+opts = dict(bam="s190.bam", groupby="cell_type", barcode_key="barcode")
+depth = al.pl.coverage(adata, "Myl6", **opts)
+reads = al.pl.read_structures(adata, "Myl6", **opts)
+```
+
+**Matching cells.** The BAM tag (`barcode_tag="CB"`) must match the observation index or the specified `barcode_key` column exactly, including suffixes. Barcodes must be unique within the input. Subset concatenated objects by sample first. Use `groups` to select and order cell types, or omit `groupby` to pool matched cells. The bundled BAM uses aliases such as `cell000`, so use its accompanying table and `transcript_data=al.io.read_gtf(al.datasets.mouse_gtf())`.
+
+**Reading the tracks.** Both views use primary mapped alignments with mapping quality at least `min_mapq` (default zero). They count reads without UMI deduplication or library-size normalisation. The window can include overlapping genes. Use the same assembly and contig names for annotation and BAM.
+
+| View | What is counted |
+| --- | --- |
+| `coverage` | Depth per reference base from aligned blocks (CIGAR `M`, `=`, `X`). Arc labels give the number of reads spanning a junction (CIGAR `N`). Deletions leave gaps. Set `show_junctions=False` for depth alone. |
+| `read_structures` | One row per displayed alignment. A reproducible sample of up to `max_reads=50` reads per group keeps dense loci legible. Change `random_state` to resample or use `max_reads=None` for all rows. Sampling never changes coverage. |
+
+**Reference models.** With AnnData, the default `top_n=2` uses the same usage ranking as the [coordinate plots](#9-coordinate-plots), calculated from `layers["counts"]` unless you name another `layer`. With a barcode-indexed DataFrame and separate GTF models, selection follows annotation order. Set `top_n=None` for all models or `transcripts=[...]` for exact IDs in display order. Model selection leaves the read evidence unchanged. The BAM stays external to the H5AD.
+
+**Display.** The ruler shows one-based genomic coordinates with compressed introns. Use `intron_scale=1` for genomic spacing and `padding` to change the 60 flanking bases on each side. Where arc labels would overlap, the better-supported junction takes priority. Each call returns a Matplotlib Figure by default. Use `show=False` for the axes or `show=True` to display the figure.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 10. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
-| 11. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
-| 12. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 13. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 14. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 11. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
+| 12. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 13. Junction tables | `junctions` | Which junction summaries should be returned or stored? |
+| 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

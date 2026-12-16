@@ -35,6 +35,16 @@ STYLE = {
 }
 
 
+def _span(labels, size):
+    """Measure proportional text in inches, including long novel IDs."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextToPath
+
+    font = FontProperties(size=size)
+    measure = TextToPath().get_text_width_height_descent
+    return max(measure(t, font, ismath=False)[0] for t in labels) / 72
+
+
 def group_colors(adata, groupby, groups, palette=None, *, axis="obs"):
     """Follow stored category colours, or the Allos group palette in display order."""
     if palette is not None:
