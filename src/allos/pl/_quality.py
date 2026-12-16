@@ -186,7 +186,9 @@ def _global_bars(kind, names, colors, counts, figsize):
     return fig
 
 
-def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_counts=1):
+def render(
+    kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_counts=1, palette=None
+):
     """QC figures use a common group axis, physical margins and palette."""
     panels = {}
     if kind == "metrics":
@@ -223,7 +225,7 @@ def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_co
         handles = [
             Patch(color=color, label=name) for name, color in zip(names, palette, strict=True)
         ]
-    colors = group_colors(adata, groupby, labels)
+    colors = group_colors(adata, groupby, labels, palette if kind == "metrics" else None)
     text = [
         fill(str(g).replace("–\n", "–").replace("\n", " "), 26, break_on_hyphens=False)
         for g in labels

@@ -4,9 +4,9 @@ The [original nbdev implementation](../legacy) is a snapshot of [main at 8676711
 
 ## 1. Datasets
 
-**Implemented.** The three offline loaders retain the original names and return types. Importing `allos as al` makes them available directly through `al.datasets`. The [tests](../tests/test_datasets.py) cover counts, identifier consistency, indexed read access and object independence.
+**Implemented.** The original three offline loaders retain the original names and return types. Importing `allos as al` makes them available directly through `al.datasets`. The [tests](../tests/test_datasets.py) cover counts, identifier consistency, indexed read access and object independence.
 
-The larger E18 mouse brain example downloads two SiCeLoRe matrices. Its combined loader remains in the original implementation pending the concatenation review.
+Use `al.datasets.mouse_e18("s190")` and `al.datasets.mouse_e18("s951")` for the two offline SiCeLoRe panels. See [concatenation](#8-concatenation) for how to combine them.
 
 ## 2. Count input
 
@@ -153,7 +153,24 @@ Set `inplace=True` to store these columns with the prefix `allos_` in `.obs` and
 
 Spliced lengths come from the GTF. Exact transcript versions must match. A detected ID without a model stays in all count calculations and is excluded from length summaries. Model length and read length answer different questions. A length association alone cannot identify its cause.
 
-Add `groupby="sample"` to `qc_metrics` for median, interquartile and 5th–95th percentile intervals. Add `kind="violin"` to see the distributions. For more than 10,000 observations in one violin, the density uses 10,000 equally spaced sample quantiles. The median and interquartile marks use all finite observations. Group colours follow the existing isoform plots.
+Add `groupby="sample"` to `qc_metrics` for median, interquartile and 5th–95th percentile intervals. Add `kind="violin"` to see the distributions. For more than 10,000 observations in one violin, the density uses 10,000 equally spaced sample quantiles. The median and interquartile marks use all finite observations. With `stripplot=True`, a fixed random seed draws up to 1,500 points per group without changing the global random state.
+
+### Compose a Scanpy figure
+
+Pass a Matplotlib `ax` to a single histogram, violin or scatter. A standalone scatter includes marginal histograms. When embedded, the main panel occupies the supplied axes. Use `show=False` for the Axes or list of Axes, `show=True` to display and the default for a Figure. Numeric `color` columns use a continuous scale. Categorical colours follow `palette`, then the stored Scanpy category colours in `uns["{column}_colors"]`, then the Allos group colours.
+
+```python
+import matplotlib.pyplot as plt
+import scanpy as sc
+
+al.pp.calculate_qc_metrics(adata, inplace=True)
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.5), layout="constrained")
+al.pl.qc_scatter(adata, color="sample", ax=axes[0], show=False)
+sc.pl.violin(adata, keys="allos_n_transcripts_by_counts", groupby="sample",
+             ax=axes[1], stripplot=False, show=False)
+```
+
+The two panels share a colour mapping when `obs["sample"]` is categorical and `uns["sample_colors"]` is set in category order. Recompute the stored QC columns after changes to the count layer.
 
 For `isoforms_per_gene`, `transcript_lengths` and `transcript_biotypes`, detection means at least `min_counts` assigned counts (default 1) **after pooling**. Use `groupby` to pool separately by sample or cell type and `groups` to select and order labels. Two cells expressing different transcripts of the same gene can give two pooled isoforms even when neither cell expresses both.
 
@@ -178,7 +195,7 @@ summary = al.get.compare_qc(libraries, **rules)
 fig = al.pl.compare_qc(libraries, **rules)
 ```
 
-Supply two or more transcript AnnData objects in display order. There is no concatenation or barcode matching. Each blue column shows the median across all observations in one dataset, including empty rows. The bars run from zero to the largest median in that column. The green bars use 0–100% and appear when you supply one or both thresholds. They show the fractions of observations and assigned counts retained using `al.pp.filter_cells(..., preview=True)`. The table also includes the measured panel size, percentage with no assigned counts, and pooled assignment rate when available. A missing denominator gives a missing rate.
+Supply two or more transcript AnnData objects in display order or use `al.get.compare_qc(adata, groupby="sample", **rules)` and the matching `al.pl` call. The grouped version calculates observation metrics once and skips missing labels. Neither path pairs cells across libraries. Each dot marks the median including empty rows. The blue segment runs from the 25th to the 75th percentile. The track spans zero to the largest upper quartile in that column, with a minimum upper bound of one. The green bars use 0–100% and appear when you supply one or both thresholds. They show the fractions of observations and assigned counts retained using `al.pp.filter_cells(..., preview=True)`. The table also includes the measured panel size, percentage with no assigned counts, and pooled assignment rate when available. A missing denominator gives a missing rate.
 
 Compare the same unit of observation, quantification method and feature panel. The function warns when transcript IDs or their gene assignments differ. A fixed cutoff may affect libraries unequally even when they have similar median counts. Review those differences before filtering. The example uses two E18 libraries. A seven-gene tissue panel cannot serve as a whole-transcriptome comparator.
 
@@ -190,7 +207,33 @@ Set `scale="cpm"` in both calls to divide each library's shared-gene counts by t
 
 ### Plotting references
 
-The optional spatial map uses [Scanpy](https://doi.org/10.1186/s13059-017-1382-0) (Wolf, Angerer and Theis, 2018), specifically `sc.pl.embedding` with an observation-only AnnData. QC violins use [Seaborn](https://doi.org/10.21105/joss.03021) (Waskom, 2021). Each plot returns a Matplotlib figure. The calculation and filtering functions do not import a plotting library.
+The optional spatial map uses [Scanpy](https://doi.org/10.1186/s13059-017-1382-0) (Wolf, Angerer and Theis, 2018), specifically `sc.pl.embedding` with an observation-only AnnData. QC violins use [Seaborn](https://doi.org/10.21105/joss.03021) (Waskom, 2021). Plots return Matplotlib figures by default. The calculation and filtering functions do not import a plotting library.
+
+## 8. Concatenation
+
+**Draft for review.** [Combine two E18 libraries](tutorials/08_concatenation.ipynb) with the same count units and reference. This replaces the original `iso_concat` workflow. Allos uses [anndata.concat](https://anndata.readthedocs.io/en/stable/generated/anndata.concat.html) ([Virshup et al., 2024](https://doi.org/10.21105/joss.04371)) to stack observations by exact transcript ID. The adapter handles Allos counts, barcodes, genes and structural annotations.
+
+```python
+libraries = {key: al.datasets.mouse_e18(key) for key in ("s190", "s951")}
+joined = al.concat(libraries)
+present = joined.varm["allos_measured"]
+print(present.sum())
+shared = al.concat(libraries, join="inner")
+al.pl.compare_qc(shared, groupby="sample", min_counts=5)
+```
+
+| Join | Transcript IDs | Assigned counts | Interpretation |
+| --- | ---: | ---: | --- |
+| `outer` (default) | 34 | 19,632 | Keeps the union. Seven IDs occur only in s951. |
+| `inner` | 27 | 19,597 | Keeps IDs in both inputs. Removing 35 counts changes some gene totals. |
+
+Both joins retain 1,141 cells, including seven with zero counts on this small panel. Thirteen barcode sequences recur. The library key sets `obs["sample"]` and the observation suffix. Use `label="library"` to preserve an existing sample column, or `index_unique=None` when original IDs are already unique. Allos preserves `obs["barcode"]` or records the original observation names there. Pass all original libraries together in a single mapping.
+
+**Before comparing usage**, check `present.loc[joined.var["gene_symbol"].eq("Myl6")]`. A false flag means the source matrix lacked that column. The padded zero in the joined matrix cannot establish absence of expression. Usage includes all retained columns of that gene and warns about missing input IDs. For *Myl6* the shared panel removes four counts from s951. Every *Clta* ID is shared. The flags capture the contents of the input files. Assay sensitivity needs to be assessed separately.
+
+**What travels with the counts.** The selected layer (default `counts`) becomes independent sparse raw copies in `X` and `layers["counts"]`. The inputs stay unchanged. Allos retains observation columns, gene assignments, compatible partial GTF annotations and aligned unassigned counts. Stored Allos QC is recalculated when present. Conflicting gene assignments or GTF references raise an error. Supply unassigned counts for every library or omit them from all. Spatial coordinates need matching dimensions across all inputs. Keep each section separate for mapping because their coordinates can overlap.
+
+Recompute other analysis results on the new count matrix. Other layers, embeddings, graphs, custom feature annotations and library-specific settings are left out. Save with `joined.write_h5ad(path)` and reload with `anndata.read_h5ad(path)`. The source membership table and GTF models follow transcript slicing.
 
 ## Later modules
 
@@ -198,7 +241,6 @@ The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 8. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
 | 9. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
 | 10. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
 | 11. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |

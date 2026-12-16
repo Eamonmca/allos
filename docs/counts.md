@@ -21,6 +21,25 @@ To reproduce the files, put the two linked archives in a local directory outside
 python scripts/prepare_cbs1.py /path/to/archives /tmp/cbs1
 ```
 
+## Two E18 mouse brain libraries
+
+Load `al.datasets.mouse_e18("s190")` and `al.datasets.mouse_e18("s951")` separately. Each panel keeps the original SiCeLoRe barcode columns and every transcript row for *Myl6*, *Clta*, *Snap25*, *Bin1*, *Gnas*, *Mbp* and *Pkm*, in source order. The counts in each panel cover just these seven genes.
+
+| Sample | Source matrix | Cells | Transcript IDs | Assigned counts | Cells with zero panel counts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| s190 | [GSM3748087](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3748nnn/GSM3748087/suppl/GSM3748087_190c.isoforms.matrix.txt.gz) | 190 | 27 | 3,502 | 1 |
+| s951 | [GSM3748089](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3748nnn/GSM3748089/suppl/GSM3748089_951c.isoforms.matrix.txt.gz) | 951 | 34 | 16,130 | 6 |
+
+These panels include all 1,141 cells. The separate [E18 QC example](tutorials/07_quality_control.ipynb) uses the 1,121 cells with a matching cell-type label in the original Allos example and includes the full transcript matrix. Do not compare the panel totals to those library totals.
+
+Thirteen barcode sequences occur in both libraries. Pair the sample name with the original `obs["barcode"]` to identify a cell. The 27 transcript IDs in s190 also occur in s951. The seven additional IDs in s951 account for 35 counts. Restricting the two panels to shared IDs retains 19,597 of 19,632 counts. The bundled GTF matches 12 IDs in each panel.
+
+The [preparation script](../scripts/prepare_e18.py) verifies both source checksums before writing the two small TSVs. Download the linked matrices into a local directory, then run this command from the checkout with a new output directory.
+
+```bash
+python scripts/prepare_e18.py /path/to/GSM3748087_190c.isoforms.matrix.txt.gz /path/to/GSM3748089_951c.isoforms.matrix.txt.gz /tmp/e18_panels
+```
+
 ## Input examples for reader tests
 
 Use each pipeline's own totals as the reference. The same source counts encoded in two layouts should agree exactly. Independent quantifiers may assign molecules differently. See the [reader syntax](migration.md#2-count-input) and [count tutorial](tutorials/03_count_input.ipynb).

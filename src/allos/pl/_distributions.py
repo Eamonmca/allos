@@ -5,6 +5,7 @@ from textwrap import fill
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.ticker import FixedLocator, MaxNLocator, StrMethodFormatter
 from scipy.stats import spearmanr
 
@@ -19,6 +20,7 @@ from ._style import (
     TEAL,
     clean_axis,
     density_scale,
+    display,
     group_colors,
     heading,
     mark_median,
@@ -111,16 +113,29 @@ def _bins(values):
     return min(45, max(8, int(np.sqrt(len(values)))))
 
 
-def _violin(ax, raw, names, codes, colors, log, percentage):
+def _violin(ax, raw, names, codes, colors, log, percentage, stripplot):
     from seaborn import violinplot
 
     ticks, samples, positions = [], [], []
+    rng = np.random.default_rng(0)
     for i, name in enumerate(names):
         a = raw[(codes == i) & np.isfinite(raw)]
         ticks.append(f"{fill(str(name), 12, break_on_hyphens=False)}\nn = {len(a):,}")
         if not len(a):
             ax.text(i, 0.5, "NA", transform=ax.get_xaxis_transform(), ha="center", color=MUTED)
             continue
+        if stripplot:
+            # Thin dots only. Density and quartile calculations use the full group.
+            dots = a if len(a) <= 1500 else rng.choice(a, 1500, replace=False)
+            ax.scatter(
+                i + rng.uniform(-0.15, 0.15, len(dots)),
+                np.log1p(dots) if log else dots,
+                s=3,
+                linewidths=0,
+                alpha=0.28,
+                c=INK,
+                zorder=3,
+            )
         if np.ptp(a):
             # Bound KDE work per group. All observations still enter the quartiles.
             sample = a if len(a) <= 10000 else np.quantile(a, np.linspace(0, 1, 10000))
@@ -154,7 +169,7 @@ def _violin(ax, raw, names, codes, colors, log, percentage):
             linewidth=0.7,
             linecolor=INK,
             saturation=0.85,
-            alpha=0.83,
+            alpha=0.57 if stripplot else 0.83,
             legend=False,
             dodge=False,
             ax=ax,
@@ -163,7 +178,22 @@ def _violin(ax, raw, names, codes, colors, log, percentage):
     ax.set_xlim(-0.55, len(names) - 0.45)
 
 
-def distributions(adata, groupby, groups, layer, figsize, *, metrics, kind, axis, log):
+def distributions(
+    adata,
+    groupby,
+    groups,
+    layer,
+    figsize,
+    *,
+    metrics,
+    kind,
+    axis,
+    log,
+    stripplot,
+    palette,
+    ax,
+    show,
+):
     if groupby is not None and (axis != "obs" or kind != "violin"):
         raise ValueError("Grouped distributions require axis='obs' and kind='violin'.")
     if kind not in ("hist", "violin"):
@@ -171,7 +201,12 @@ def distributions(adata, groupby, groups, layer, figsize, *, metrics, kind, axis
     unit = _unit(adata, axis)
     labels, codes = _qc.group_index(adata, groupby, groups)
     panels = _values(adata, layer, axis, metrics)
-    colors = group_colors(adata, groupby, labels)
+    if kind == "hist" and (stripplot or palette is not None):
+        raise ValueError("stripplot and palette require grouped plots or kind='violin'.")
+    colors = group_colors(adata, groupby, labels, palette)
+    embedded = ax is not None
+    if embedded and (figsize is not None or len(panels) != 1):
+        raise ValueError("With ax, select one metric and omit figsize.")
     if axis == "var":
         codes = np.zeros(adata.n_vars, dtype=int)
     cols = 3 if len(panels) in (3, 6) else min(2, len(panels))
@@ -179,13 +214,16 @@ def distributions(adata, groupby, groups, layer, figsize, *, metrics, kind, axis
     width = max(4.5 if cols != 3 else 3.97, 0.97 * len(labels) + 0.65)
     violin = kind == "violin"
     with mpl.rc_context(QC_STYLE):
-        fig, axes = plt.subplots(
-            rows,
-            cols,
-            figsize=figsize or (width * cols, (2.96 if violin else 2.5) * rows),
-            squeeze=False,
-            layout="constrained",
-        )
+        if embedded:
+            fig, axes = ax.figure, np.array([ax])
+        else:
+            fig, axes = plt.subplots(
+                rows,
+                cols,
+                figsize=figsize or (width * cols, (2.96 if violin else 2.5) * rows),
+                squeeze=False,
+                layout="constrained",
+            )
         for ax, (title, raw) in zip(axes.flat, panels, strict=False):
             clean_axis(ax)
             values = raw[np.isfinite(raw) & (codes >= 0)]
@@ -202,7 +240,7 @@ def distributions(adata, groupby, groups, layer, figsize, *, metrics, kind, axis
                 ax.set_title(
                     "Median", loc="right", pad=23, fontsize=8.5, fontweight="normal", color=MUTED
                 )
-                _violin(ax, raw, labels, codes, colors, log, pct)
+                _violin(ax, raw, labels, codes, colors, log, pct, stripplot)
                 scale = ax.yaxis
             else:
                 scaled = np.log1p(values) if log else values
@@ -216,15 +254,74 @@ def distributions(adata, groupby, groups, layer, figsize, *, metrics, kind, axis
                 ax.margins(x=0.015, y=0.08)
                 scale = ax.xaxis
             _ticks(scale, values, log, pct)
-        if log:
+        if log and not embedded:
             fig.supxlabel("Log1p spacing   ·   original units", fontsize=8, color=MUTED)
         for ax in list(axes.flat)[len(panels) :]:
             ax.remove()
-    return fig
+    return display(fig, show, list(axes.flat)[: len(panels)])
 
 
-def scatter(adata, x, y, *, axis, layer, log, figsize, min_counts, min_transcripts):
+def _coloured_points(ax, adata, axis, color, palette, valid, x, y, corner):
+    """Colour observations without mutating AnnData or the global colour cycle."""
+    field = getattr(adata, axis)[color].iloc[valid]
+    size = min(19, max(2, 13000 / len(x)))
+    if pd.api.types.is_numeric_dtype(field) and not pd.api.types.is_bool_dtype(field):
+        if palette is not None:
+            raise ValueError("palette applies only to categorical colour labels.")
+        points = ax.scatter(
+            x,
+            y,
+            c=field.to_numpy(dtype=float, na_value=np.nan),
+            s=size,
+            cmap="viridis",
+            edgecolors="none",
+            plotnonfinite=True,
+        )
+        bar = ax.figure.colorbar(points, ax=ax, shrink=0.8, aspect=28, pad=0.025)
+        bar.solids.set_rasterized(False)
+        bar.outline.set_visible(False)
+        bar.set_label(color)
+        return
+    codes, labels = pd.factorize(field, sort=isinstance(field.dtype, pd.CategoricalDtype))
+    colors = group_colors(adata, color, labels, palette, axis=axis)
+    for i, (name, c) in enumerate(zip(labels, colors, strict=True)):
+        rows = codes == i
+        ax.scatter(x[rows], y[rows], color=c, s=size, lw=0, alpha=0.7, label=str(name))
+    if (codes < 0).any():
+        ax.scatter(x[codes < 0], y[codes < 0], color="#bdc9d0", s=size, lw=0, label="Missing")
+    handles, names = ax.get_legend_handles_labels()
+    if corner is not None and len(names) <= 2 and max(map(len, [color, *names])) <= 10:
+        # Keep the marginal histogram flush with the scatter.
+        target = ax.figure.add_subplot(corner)
+        target.set_axis_off()
+        placement = {"loc": "center"}
+    else:
+        target = ax
+        placement = {"loc": "center left", "bbox_to_anchor": (1, 0.5)}
+    target.legend(
+        handles,
+        names,
+        **placement,
+        frameon=False,
+        title=color,
+        fontsize=8.5,
+        title_fontsize=9,
+        handletextpad=0.25,
+        markerscale=1.4,
+    )
+
+
+def scatter(
+    adata, x, y, *, axis, layer, log, figsize, min_counts, min_transcripts, color, palette, ax, show
+):
     unit = _unit(adata, axis)
+    embedded = ax is not None
+    if embedded and figsize is not None:
+        raise ValueError("Pass ax or figsize, not both.")
+    if color is not None and color not in getattr(adata, axis):
+        raise KeyError(f"Unknown {axis} column {color!r}.")
+    if palette is not None and color is None:
+        raise ValueError("palette requires a categorical color column.")
     if x is None:
         x = "total_counts"
     if y is None:
@@ -246,29 +343,39 @@ def scatter(adata, x, y, *, axis, layer, log, figsize, min_counts, min_transcrip
     xs, ys = xs[valid], ys[valid]
     rho = f"{spearmanr(xs, ys).statistic:.2f}" if np.ptp(xs) and np.ptp(ys) else "NA"
     with mpl.rc_context(QC_STYLE):
-        fig = plt.figure(figsize=figsize or (6.6, 4.85), layout="constrained")
-        fig.get_layout_engine().set(w_pad=0.055, h_pad=0.055, wspace=0.025, hspace=0.025)
-        grid = fig.add_gridspec(2, 2, height_ratios=(1, 5), width_ratios=(5, 1))
-        ax = fig.add_subplot(grid[1, 0])
-        top = fig.add_subplot(grid[0, 0], sharex=ax)
-        side = fig.add_subplot(grid[1, 1], sharey=ax)
+        if embedded:
+            fig, top = ax.figure, ax
+        else:
+            fig = plt.figure(figsize=figsize or (6.8, 4.85), layout="constrained")
+            fig.get_layout_engine().set(w_pad=0.075, h_pad=0.075, wspace=0.025, hspace=0.025)
+            grid = fig.add_gridspec(2, 2, height_ratios=(1, 5), width_ratios=(5, 1))
+            ax = fig.add_subplot(grid[1, 0])
+            top = fig.add_subplot(grid[0, 0], sharex=ax)
+            side = fig.add_subplot(grid[1, 1], sharey=ax)
         clean_axis(ax, grid="both")
         u, v = (np.log1p(xs), np.log1p(ys)) if log else (xs, ys)
-        mesh = scatter_density(ax, u, v)
+        mesh = None
+        if color is not None:
+            _coloured_points(
+                ax, adata, axis, color, palette, valid, u, v, None if embedded else grid[0, 1]
+            )
+        else:
+            mesh = scatter_density(ax, u, v)
         suffix = "  ·  log1p" if log else ""
         ax.set(xlabel=xlabel + suffix, ylabel=ylabel + suffix)
         for scale, values, label in ((ax.xaxis, xs, xlabel), (ax.yaxis, ys, ylabel)):
             _ticks(scale, values, log, "%" in label)
-        for panel, vals, orientation in ((top, u, "vertical"), (side, v, "horizontal")):
-            panel.hist(
-                vals,
-                bins=_bins(vals),
-                orientation=orientation,
-                color="#8fbfcf",
-                edgecolor="white",
-                linewidth=0.45,
-            )
-            panel.set_axis_off()
+        if not embedded:
+            for panel, vals, orientation in ((top, u, "vertical"), (side, v, "horizontal")):
+                panel.hist(
+                    vals,
+                    bins=_bins(vals),
+                    orientation=orientation,
+                    color="#8fbfcf",
+                    edgecolor="white",
+                    linewidth=0.45,
+                )
+                panel.set_axis_off()
         n_label = f"{valid.sum():,}" if valid.all() else f"{valid.sum():,} of {len(valid):,}"
         heading(top, f"{n_label} {unit.lower()}", f"Spearman ρ = {rho}")
         if preview:
@@ -289,16 +396,15 @@ def scatter(adata, x, y, *, axis, layer, log, figsize, min_counts, min_transcrip
                 if bounds[0] <= pos <= bounds[1]:
                     draw(pos, ls="--", color=EXCLUDE, lw=1.1)
             n = int(table.keep.sum())
-            fig.supxlabel(
-                "   ·   ".join(
-                    limits + [f"{n:,} of {len(table):,} retained  ({100 * n / len(table):.1f}%)"]
-                ),
-                fontsize=9,
-                color=INK,
-            )
+            retained = f"{n:,} of {len(table):,} retained  ({100 * n / len(table):.1f}%)"
+            if embedded:
+                ax.set_title(retained, loc="left", fontsize=9)
+                ax.set_xlabel(ax.get_xlabel() + "\n" + "   ·   ".join(limits))
+            else:
+                fig.supxlabel("   ·   ".join(limits + [retained]), fontsize=9, color=INK)
         if mesh is not None:
-            density_scale(fig, [side, top, ax], [mesh], unit)
-    return fig
+            density_scale(fig, [ax] if embedded else [side, top, ax], [mesh], unit)
+    return display(fig, show, [ax])
 
 
 def rank(adata, *, axis, min_counts, layer, figsize):

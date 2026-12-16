@@ -173,6 +173,13 @@ def from_anndata(
         )
     result.uns = deepcopy(metadata)
     source_varm = adata.raw.varm if use_raw else adata.varm
+    if "allos_measured" in source_varm:
+        panels = source_varm["allos_measured"]
+        if not panels.index.equals(result.var_names):
+            raise ValueError("Selected transcript IDs differ from the input panels.")
+        result.varm["allos_measured"] = panels.copy()
+    elif use_raw and "allos_measured" in adata.varm:
+        result.uns.get("allos", {}).pop("concat_label", None)
     if MODELS in source_varm:
         models = source_varm[MODELS]
         if not models.index.equals(result.var_names):

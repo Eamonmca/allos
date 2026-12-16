@@ -7,10 +7,31 @@ import pandas as pd
 
 from .io import from_anndata, read_sicelore
 
-__all__ = ["mouse_bam", "mouse_gtf", "mouse_spatial"]
+__all__ = ["mouse_bam", "mouse_e18", "mouse_gtf", "mouse_spatial"]
 
 # Stable filesystem paths let alignment readers discover the adjacent BAM index.
 _MOUSE = Path(__file__).parent / "resources" / "mouse"
+
+
+def mouse_e18(sample: str = "s190") -> ad.AnnData:
+    """Load one seven-gene panel of raw E18 mouse brain transcript counts.
+
+    Choose ``"s190"`` (190 cells, 27 transcripts) or ``"s951"`` (951 cells,
+    34 transcripts). Each panel keeps all barcodes from its SiCeLoRe table,
+    including those with no assigned counts for these seven genes. Panel
+    counts describe only the selected genes.
+
+    Original barcodes occur in ``.obs_names`` and ``.obs["barcode"]``. Some
+    recur across samples. Use the sample label together with the barcode
+    to identify a cell. Versioned transcript IDs are in ``.var_names`` and
+    sparse counts are in ``.layers["counts"]`` with a separate copy in ``.X``.
+    """
+    accessions = {"s190": "GSM3748087", "s951": "GSM3748089"}
+    if not isinstance(sample, str) or sample not in accessions:
+        raise ValueError("Choose sample='s190' or sample='s951'.")
+    data = read_sicelore(_MOUSE / "e18" / f"{sample}.tsv")
+    data.uns["counts_accession"] = accessions[sample]
+    return data
 
 
 def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:

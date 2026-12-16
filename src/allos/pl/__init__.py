@@ -1,6 +1,6 @@
 """Isoform and quality-control plots on AnnData. Matplotlib is loaded only when drawing a figure.
 
-Each function returns a Matplotlib Figure. For isoform plots use a symbol and an obs column
+By default each function returns a Matplotlib Figure. For isoform plots use a symbol and an obs column
 for grouping. Pass groups to subset or reorder its labels. By default, show
 two transcripts ranked by mean pooled usage across covered groups. Pass
 top_n=None for all or transcripts for specific IDs in display order. All
@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from .._usage import usage
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
 __all__ = [
@@ -241,28 +242,51 @@ def qc_metrics(
     log=False,
     groups=None,
     layer="counts",
+    stripplot=False,
+    palette=None,
+    ax=None,
+    show=None,
     figsize=None,
-) -> Figure:
-    """Inspect raw count distributions before selecting thresholds.
+) -> Figure | Axes | list[Axes] | None:
+    """Inspect depth and detection across cells, spots or transcripts.
 
-    With no grouping, plot histograms. Use axis="var" for transcript support
-    and within-gene percentages. Select numeric QC columns with metrics.
-    With groupby, the default is a per-group summary of the median, middle
-    50% and 5th–95th percentiles. Use kind="violin" for distributions with
-    a median point and interquartile range. log=True plots log1p values for
-    histograms and violins with original units on the ticks. Percentiles use
-    the raw values. Undefined values are omitted for each metric.
+    Without grouping, show histograms. Use axis="var" for transcript support.
+    With groupby, show median, middle 50% and 5th–95th percentiles. Use
+    kind="violin" for densities and stripplot=True for individual observations.
+    The dots use a reproducible sample of at most 1,500 observations per group.
+    All finite observations contribute to quartiles.
+    A palette maps group labels to colours or supplies one colour per group.
+    Log spacing preserves original ticks and raw quartiles. Undefined values
+    are omitted per metric.
+
+    Pass ax for a single histogram or violin. By default return a Figure.
+    show=False returns the plotting Axes or a list of Axes. show=True displays it.
     """
     if kind is None:
         kind = "hist" if groupby is None else "summary"
     if kind == "summary":
         if axis != "obs" or log:
             raise ValueError("Summary intervals use untransformed observation metrics.")
-        return _renderer("_quality")(
-            "metrics", adata, groupby, groups, layer, figsize, metrics=metrics
+        if ax is not None or stripplot:
+            raise ValueError("Use kind='violin' for ax or stripplot with groups.")
+        fig = _renderer("_quality")(
+            "metrics", adata, groupby, groups, layer, figsize, metrics=metrics, palette=palette
         )
+        return _renderer("_style", "display")(fig, show, fig.axes[1:])
     return _renderer("_distributions", "distributions")(
-        adata, groupby, groups, layer, figsize, metrics=metrics, kind=kind, axis=axis, log=log
+        adata,
+        groupby,
+        groups,
+        layer,
+        figsize,
+        metrics=metrics,
+        kind=kind,
+        axis=axis,
+        log=log,
+        stripplot=stripplot,
+        palette=palette,
+        ax=ax,
+        show=show,
     )
 
 
@@ -276,16 +300,25 @@ def qc_scatter(
     layer="counts",
     min_counts=None,
     min_transcripts=None,
+    color=None,
+    palette=None,
+    ax=None,
+    show=None,
     figsize=None,
-) -> Figure:
-    """Compare two numeric QC columns with marginal histograms and Spearman correlation.
+) -> Figure | Axes | None:
+    """Compare two QC metrics with Spearman correlation and marginal distributions.
 
     Defaults to assigned counts versus detected transcripts. On axis="var"
-    the default compares transcript counts to cells or spots with counts.
+    compare transcript counts with the number of supporting cells or spots.
     For spliced length versus abundance, use axis="var", x="transcript_length",
     y="total_counts". Only finite pairs contribute. log=True uses log1p spacing
-    with original units on the ticks. On the default axes, set min_counts
-    and/or min_transcripts to preview the same inclusive rules as filter_cells.
+    with original units. Set min_counts and/or min_transcripts on the default
+    axes to preview the inclusive filter_cells rules.
+
+    Use color for an obs (or var) column. Points use continuous values or
+    categorical colours from palette or uns["{color}_colors"]. Without color,
+    dense clouds use hexagonal bins. Pass ax for a single panel without
+    marginals. By default return a Figure. show=False returns the main Axes.
     """
     return _renderer("_distributions", "scatter")(
         adata,
@@ -297,6 +330,10 @@ def qc_scatter(
         figsize=figsize,
         min_counts=min_counts,
         min_transcripts=min_transcripts,
+        color=color,
+        palette=palette,
+        ax=ax,
+        show=show,
     )
 
 
@@ -403,17 +440,19 @@ def spatial_qc(
 
 
 def compare_qc(
-    datasets, *, layer="counts", min_counts=None, min_transcripts=None, figsize=None
+    datasets, groupby=None, *, layer="counts", min_counts=None, min_transcripts=None, figsize=None
 ) -> Figure:
-    """Compare independent transcript datasets supplied as a name-to-AnnData mapping.
+    """Compare named transcript datasets or groups within a single AnnData.
 
     Each row shows the unfiltered sample size and per-observation medians.
     With either threshold, compare the percentages of observations and counts
-    retained. Bars start at zero and use a separate scale per column.
+    retained. Dots show medians and thick lines span the middle 50% of each group.
+    Each metric uses a common scale across rows. Retention uses 0–100%.
     See get.compare_qc for exact values, including empty and assignment rates.
     """
     return _renderer("_comparison", "libraries")(
         datasets,
+        groupby=groupby,
         layer=layer,
         min_counts=min_counts,
         min_transcripts=min_transcripts,

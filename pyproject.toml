@@ -41,6 +41,7 @@ namespaces = false
 [tool.setuptools.package-data]
 allos = [
     "resources/mouse/cells.tsv",
+    "resources/mouse/e18/*.tsv",
     "resources/mouse/models.gtf",
     "resources/mouse/reads.bam",
     "resources/mouse/reads.bam.bai",

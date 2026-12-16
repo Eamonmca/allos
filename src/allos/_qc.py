@@ -77,25 +77,54 @@ def annotations(adata, *, lengths=True):
     return sizes, types.where(matched, "No model")
 
 
-def _detections(counts, codes, n_genes, *, observations_only):
-    """Bound intermediate detection matrices even for millions of cells."""
-    projection = _membership(codes, n_genes)
-    stats = np.empty((counts.shape[0], 3), dtype=np.int64)
-    cells = None if observations_only else np.zeros(counts.shape[1], dtype=np.int64)
+def _positive_blocks(counts):
+    """Share CSR indices for positive counts and handle stored zeros without input edits."""
     start = 0
     while start < counts.shape[0]:
-        # Use the CSR row pointers to target at most 500k stored counts per block.
-        limit = int(counts.indptr[start]) + _BLOCK_NNZ
-        end = max(start + 1, np.searchsorted(counts.indptr, limit, side="right") - 1)
-        block = counts if start == 0 and end == counts.shape[0] else counts[start:end]
-        present = block > 0
+        lo = int(counts.indptr[start])
+        stop = np.searchsorted(counts.indptr, lo + _BLOCK_NNZ, side="right") - 1
+        # Always include one row, even if it alone exceeds the entry budget.
+        end = min(start + _BLOCK_NNZ, max(start + 1, stop))
+        rows = slice(start, end)
+        hi = counts.indptr[end]
+        indices = counts.indices[lo:hi]
+        ptr = counts.indptr[start : end + 1] - lo
+        present = (counts.data[lo:hi] > 0).astype(indices.dtype)
+        zeros = not present.all()
+        if zeros:  # eliminate_zeros modifies column indices in place
+            indices = indices.copy()
+        block = sparse.csr_matrix((present, indices, ptr), shape=(end - start, counts.shape[1]))
+        if zeros:
+            block.eliminate_zeros()
+        yield rows, block
+        start = end
+
+
+def _multi_isoform(by_gene):
+    """Count entries above one per row without sorting the sparse product by gene."""
+    offsets = np.flatnonzero(by_gene.data > 1)
+    return np.diff(np.searchsorted(offsets, by_gene.indptr)).astype(
+        by_gene.indptr.dtype, copy=False
+    )
+
+
+def _projection(counts, codes, n_genes):
+    # Each gene can have at most n_vars distinct transcripts, regardless of depth.
+    return _membership(codes, n_genes).astype(counts.indices.dtype, copy=False)
+
+
+def _detections(counts, codes, n_genes, *, observations_only):
+    """Bound intermediate detection matrices even for millions of cells."""
+    projection = _projection(counts, codes, n_genes)
+    stats = np.empty((counts.shape[0], 3), dtype=np.int64)
+    cells = None if observations_only else np.zeros(counts.shape[1], dtype=np.int64)
+    for rows, present in _positive_blocks(counts):
         by_gene = present @ projection
-        stats[start:end, 0] = np.diff(present.indptr)
-        stats[start:end, 1] = np.diff(by_gene.indptr)
-        stats[start:end, 2] = np.diff((by_gene > 1).indptr)
+        stats[rows, 0] = np.diff(present.indptr)
+        stats[rows, 1] = np.diff(by_gene.indptr)
+        stats[rows, 2] = _multi_isoform(by_gene)
         if cells is not None:
             cells += np.bincount(present.indices, minlength=counts.shape[1])
-        start = end
     return stats, cells
 
 
@@ -136,15 +165,17 @@ def feature_metrics(adata, layer, *, by_gene=False, annotate=False):
     """Feature-only path avoids computing per-observation metrics or parsing unused models."""
     codes, genes = _genes.gene_map(adata)
     counts = _counts(adata, layer)
+    projection = _projection(counts, codes, len(genes)) if by_gene else None
+    size = len(genes) if by_gene else counts.shape[1]
+    cells = np.zeros(size, dtype=np.int64)
+    for _, present in _positive_blocks(counts):
+        detected = present @ projection if by_gene else present
+        cells += np.bincount(detected.indices, minlength=size)
     if by_gene:
-        isoforms = np.bincount(codes[_totals(counts) > 0], minlength=len(genes))
-        counts = _genes.aggregate(counts, codes, len(genes))
-    # A canonical matrix stores each coordinate at most once. Exclude stored zeros.
-    cells = np.bincount(counts.indices[counts.data > 0], minlength=counts.shape[1])
-    if by_gene:
-        genes["total_counts"] = _totals(counts)
+        totals = _totals(counts)
+        genes["total_counts"] = _genes.pooled_gene_totals(totals, codes, size)
         genes["n_cells_by_counts"] = cells
-        genes["n_isoforms_by_counts"] = isoforms
+        genes["n_isoforms_by_counts"] = np.bincount(codes[totals > 0], minlength=size)
         return genes, codes
     return _transcript_frame(adata, counts, cells, codes, genes, annotate=annotate)
 
@@ -165,7 +196,7 @@ def summary(adata, layer, groupby, groups):
     ]
     result["n_transcripts"] = np.diff(expressed.indptr)
     result["n_genes"] = np.diff(by_gene.indptr)
-    result["n_genes_multi_isoform"] = np.diff((by_gene > 1).indptr)
+    result["n_genes_multi_isoform"] = _multi_isoform(by_gene)
     if "unassigned" in adata.obsm:
         extra = _genes.unassigned_counts(adata, genes)
         _assignment(result, bins @ _genes.row_totals(extra))

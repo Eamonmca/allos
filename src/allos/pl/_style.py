@@ -1,5 +1,6 @@
 """Typography, colours and label conventions for all Allos figures."""
 
+from collections.abc import Mapping
 from itertools import cycle, islice
 
 import numpy as np
@@ -34,14 +35,41 @@ STYLE = {
 }
 
 
-def group_colors(adata, groupby, groups):
+def group_colors(adata, groupby, groups, palette=None, *, axis="obs"):
     """Follow stored category colours, or the Allos group palette in display order."""
+    if palette is not None:
+        from matplotlib.colors import is_color_like
+
+        if isinstance(palette, Mapping):
+            if any(k not in palette for k in groups):
+                raise ValueError("palette must provide a colour for every group.")
+            palette = [palette[k] for k in groups]
+        if (
+            isinstance(palette, str)
+            or len(palette) != len(groups)
+            or not all(is_color_like(c) for c in palette)
+        ):
+            raise ValueError("Provide one valid palette colour per group.")
+        return list(palette)
     if groupby is not None:
         palette = adata.uns.get(f"{groupby}_colors")
-        categories = getattr(adata.obs[groupby].dtype, "categories", None)
+        categories = getattr(getattr(adata, axis)[groupby].dtype, "categories", None)
         if palette is not None and categories is not None and len(palette) == len(categories):
             return [palette[categories.get_loc(name)] for name in groups]
     return list(islice(cycle(GROUP_COLORS), len(groups)))
+
+
+def display(fig, show, axes):
+    """Preserve the Figure contract unless the caller requests Scanpy-style output."""
+    if show is None:
+        return fig
+    if show is False:
+        return axes[0] if len(axes) == 1 else axes
+    if show is not True:
+        raise TypeError("show must be True, False or None.")
+    import matplotlib.pyplot as plt
+
+    plt.show()
 
 
 def contrast(rgba):

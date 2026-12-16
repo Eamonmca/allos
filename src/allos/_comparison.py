@@ -9,25 +9,34 @@ from anndata import AnnData
 
 from . import _genes, _qc, pp
 
+_METRICS = {
+    "counts": "total_counts",
+    "transcripts": "n_transcripts_by_counts",
+    "genes": "n_genes_by_counts",
+    "multi_isoform_genes": "n_genes_multi_isoform",
+}
 
-def _library(adata, layer, min_counts, min_transcripts):
-    """Reduce one observation table before opening the next library."""
+
+def _observations(adata, layer, min_counts, min_transcripts):
     if min_counts is None and min_transcripts is None:
-        obs = _qc.metrics(adata, layer, observations_only=True)
-    else:
-        obs = pp.filter_cells(
-            adata, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts, preview=True
-        )
+        return _qc.metrics(adata, layer, observations_only=True)
+    return pp.filter_cells(
+        adata, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts, preview=True
+    )
+
+
+def _library(obs, n_vars):
+    """Reduce one library's observation metrics on their original count scales."""
     counts = obs["total_counts"]
     total = counts.sum()
+    low, median, high = np.quantile(
+        obs[list(_METRICS.values())].to_numpy(), [0.25, 0.5, 0.75], axis=0
+    )
     row = {
         "n_obs": len(obs),
-        "n_vars": adata.n_vars,
+        "n_vars": n_vars,
         "total_counts": total,
-        "median_counts": counts.median(),
-        "median_transcripts": obs["n_transcripts_by_counts"].median(),
-        "median_genes": obs["n_genes_by_counts"].median(),
-        "median_multi_isoform_genes": obs["n_genes_multi_isoform"].median(),
+        **{f"median_{key}": value for key, value in zip(_METRICS, median, strict=True)},
         "pct_empty": 100.0 * counts.eq(0).mean(),
     }
     if "unassigned_counts" in obs:
@@ -37,6 +46,9 @@ def _library(adata, layer, min_counts, min_transcripts):
         row["n_obs_kept"] = keep.sum()
         row["pct_obs_kept"] = 100.0 * keep.mean()
         row["pct_counts_kept"] = 100.0 * counts[keep].sum() / total if total else np.nan
+    for key, q25, q75 in zip(_METRICS, low, high, strict=True):
+        row[f"q25_{key}"] = q25
+        row[f"q75_{key}"] = q75
     return row
 
 
@@ -62,8 +74,23 @@ def _same_panel(panels):
     return True
 
 
-def compare_qc(datasets, *, layer="counts", min_counts=None, min_transcripts=None):
-    """Compare per-observation medians and optional retention without aligning panels."""
+def _panel_sizes(adata, groupby, labels):
+    """Ignore padded features when comparing sources of an outer join."""
+    measured = adata.varm.get("allos_measured")
+    if measured is None or adata.uns.get("allos", {}).get("concat_label") != groupby:
+        return [adata.n_vars] * len(labels), True
+    if (
+        not isinstance(measured, pd.DataFrame)
+        or not measured.columns.is_unique
+        or not labels.isin(measured.columns).all()
+        or not all(pd.api.types.is_bool_dtype(dtype) for dtype in measured.dtypes)
+    ):
+        raise ValueError("Expected boolean varm['allos_measured'] columns for all source labels.")
+    panels = [measured[key].to_numpy(dtype=bool) for key in labels]
+    return [p.sum() for p in panels], all(np.array_equal(p, panels[0]) for p in panels[1:])
+
+
+def _independent(datasets, layer, min_counts, min_transcripts):
     if not isinstance(datasets, Mapping) or len(datasets) < 2:
         raise ValueError("Provide a mapping of at least two named datasets.")
     labels = {k.strip() for k in datasets if isinstance(k, str) and k.strip()}
@@ -75,14 +102,35 @@ def compare_qc(datasets, *, layer="counts", min_counts=None, min_transcripts=Non
             raise TypeError(f"Dataset {label!r} must be an AnnData.")
         if not adata.n_obs or not adata.n_vars:
             raise ValueError(f"Dataset {label!r} needs observations and transcripts.")
-        rows.append(_library(adata, layer, min_counts, min_transcripts))
-    if not _same_panel(datasets.values()):
+        rows.append(
+            _library(_observations(adata, layer, min_counts, min_transcripts), adata.n_vars)
+        )
+    return rows, pd.Index(datasets), _same_panel(datasets.values())
+
+
+def compare_qc(datasets, *, groupby=None, layer="counts", min_counts=None, min_transcripts=None):
+    """Compare raw quartiles and retention across libraries or observed groups."""
+    if isinstance(datasets, AnnData):
+        if groupby is None:
+            raise ValueError("Provide groupby to compare observations in one AnnData.")
+        if not datasets.n_vars:
+            raise ValueError("The dataset needs transcripts.")
+        labels, codes = _qc.group_index(datasets, groupby, None)
+        obs = _observations(datasets, layer, min_counts, min_transcripts)
+        sizes, same_panel = _panel_sizes(datasets, groupby, labels)
+        positions = obs.groupby(codes, sort=False).indices
+        rows = [_library(obs.iloc[positions[i]], n) for i, n in enumerate(sizes)]
+    else:
+        if groupby is not None:
+            raise ValueError("groupby requires a single AnnData.")
+        rows, labels, same_panel = _independent(datasets, layer, min_counts, min_transcripts)
+    if not same_panel:
         warn(
             "Measured transcript IDs or their gene assignments differ. "
             "Per-observation medians and thresholds may not be comparable.",
             stacklevel=2,
         )
-    result = pd.DataFrame(rows, index=pd.Index(datasets, name="dataset"))
+    result = pd.DataFrame(rows, index=labels.rename("dataset"))
     if "unassigned_counts" in result:
         _qc._assignment(result, result["unassigned_counts"])
         del result["unassigned_counts"]

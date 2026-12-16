@@ -24,14 +24,22 @@ from ._style import (
 )
 
 
-def libraries(datasets, *, layer, min_counts, min_transcripts, figsize):
-    """Align numbers and zero-based bars, giving each library one equal-height row."""
+def libraries(datasets, *, groupby=None, layer, min_counts, min_transcripts, figsize):
+    """Show exact medians, quartiles and retention on one scale per column."""
     frame = compare_qc(
-        datasets, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts
+        datasets,
+        groupby=groupby,
+        layer=layer,
+        min_counts=min_counts,
+        min_transcripts=min_transcripts,
     )
-    units = {observation_unit(data) for data in datasets.values()}
+    units = (
+        {observation_unit(data) for data in datasets.values()}
+        if groupby is None
+        else {observation_unit(datasets)}
+    )
     unit = units.pop() if len(units) == 1 else "Observations"
-    labels = [fill(k, 20, break_on_hyphens=False) for k in frame.index]
+    labels = [fill(str(k), 20, break_on_hyphens=False) for k in frame.index]
     cols = {
         "median_counts": "Counts",
         "median_transcripts": "Transcripts",
@@ -46,15 +54,17 @@ def libraries(datasets, *, layer, min_counts, min_transcripts, figsize):
     if limits:
         cols.update(pct_obs_kept=unit, pct_counts_kept="Counts")
     label_width = max(1.05, 0.087 * max(len(s) for k in labels for s in k.splitlines()) + 0.25)
+    varied = frame.n_vars.nunique() > 1
+    count_width = 1.94 if varied else 1.05
     row_height = 0.51 + 0.16 * max(s.count("\n") for s in labels)
-    width = label_width + 1.05 + len(cols) * 1.34
+    width = label_width + count_width + len(cols) * 1.34
     n = len(labels)
     with mpl.rc_context(QC_STYLE):
         fig, ax = plt.subplots(figsize=figsize or (width, 1.14 + row_height * n), layout="none")
         fig.subplots_adjust(left=0.018, right=0.982, bottom=0.035, top=0.96)
         ax.set_axis_off()
         ax.set(xlim=(0, width), ylim=(n - 0.45, -0.5 - 0.99 / row_height))
-        start = label_width + 1.05
+        start = label_width + count_width
         sections = [
             (0, start - 0.20, "Input", INK),
             (start, start + 4 * 1.34 - 0.20, f"Median per {unit[:-1].lower()}", BLUE),
@@ -75,21 +85,36 @@ def libraries(datasets, *, layer, min_counts, min_transcripts, figsize):
                 fontsize=7.6,
             )
 
+        legend_x = start + 2.95
+        legend_y = -0.5 - 0.78 / row_height
+        ax.hlines(legend_y, legend_x, legend_x + 0.36, color=BLUE, lw=3)
+        ax.plot(legend_x + 0.18, legend_y, "o", ms=5, color=INK, mec="white", mew=0.6)
+        ax.text(
+            legend_x + 0.44, legend_y, "Median and middle 50%", va="center", color=MUTED, fontsize=8
+        )
+
         def header(x, text):
             ax.text(x, -0.5 - 0.18 / row_height, text, fontsize=8.5, color=MUTED)
 
         header(0, "Dataset")
         header(label_width, unit)
+        if varied:
+            header(label_width + 0.88, "Panel IDs")
         for i, label in enumerate(labels):
             ax.hlines(i - 0.5, 0, width, lw=0.6, color=GRID)
             ax.text(0, i, label, fontsize=9, weight="bold", va="center")
             ax.text(label_width, i, f"{frame.n_obs.iloc[i]:,}", va="center")
+            if varied:
+                ax.text(label_width + 0.88, i, f"{frame.n_vars.iloc[i]:,}", va="center")
         for j, (key, title) in enumerate(cols.items()):
             x = start + 1.34 * j
             header(x, title)
             pct = key.startswith("pct")
             values = frame[key]
-            maximum = 100 if pct else max(1, values.max())
+            if not pct:
+                metric = key.removeprefix("median_")
+                q1, q3 = frame[f"q25_{metric}"], frame[f"q75_{metric}"]
+                scale = 1.1 / max(1, q3.max())
             for i, value in enumerate(values):
                 text = f"{value:.1f}%" if pct else f"{value:,.1f}".removesuffix(".0")
                 if not np.isfinite(value):
@@ -97,7 +122,22 @@ def libraries(datasets, *, layer, min_counts, min_transcripts, figsize):
                 else:
                     y = i + 0.125 / row_height
                     ax.hlines(y, x, x + 1.1, color=GRID, lw=3)
-                    ax.hlines(y, x, x + 1.1 * value / maximum, color=TEAL if pct else BLUE, lw=3)
+                    if pct:
+                        ax.hlines(y, x, x + 1.1 * value / 100, color=TEAL, lw=3)
+                    else:
+                        ax.hlines(
+                            y, x + q1.iloc[i] * scale, x + q3.iloc[i] * scale, color=BLUE, lw=3
+                        )
+                        ax.plot(
+                            x + value * scale,
+                            y,
+                            "o",
+                            ms=5,
+                            color=INK,
+                            mec="white",
+                            mew=0.6,
+                            zorder=3,
+                        )
                 ax.text(x, i - 0.04 / row_height, text, va="center")
     return fig
 

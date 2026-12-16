@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, check count quality, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -62,6 +62,7 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | --- | --- | --- |
 | `al.datasets.mouse_spatial()` | `AnnData` | 120 spots × 19 transcripts. Original counts in `.layers["counts"]` and coordinates in `.obsm["spatial"]`. |
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
+| `al.datasets.mouse_e18("s190")` or `"s951"` | `AnnData` | Seven genes from each E18 source matrix with original cell barcodes. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
@@ -119,6 +120,23 @@ al.pl.compare_gene_counts(first, second, labels=tuple(libraries), scale="cpm")
 ```
 
 For sections with image coordinates, `al.pl.spatial_qc(data, **rules)` shows where the discarded spots fall. The [QC guide](docs/migration.md#compare-libraries) explains the denominators and gives the plotting citations.
+
+## Combine libraries and use Scanpy axes
+
+The [concatenation tutorial](docs/tutorials/08_concatenation.ipynb) uses both bundled E18 panels. Thirteen barcodes occur in both samples. Allos keeps each original barcode and adds the sample name to the observation index.
+
+```python
+import matplotlib.pyplot as plt
+libraries = {key: al.datasets.mouse_e18(key) for key in ("s190", "s951")}
+shared = al.concat(libraries, join="inner")
+al.pl.compare_qc(shared, groupby="sample", min_counts=5)
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.5), layout="constrained")
+al.pl.qc_scatter(shared, color="sample", ax=axes[0], show=False)
+al.pl.qc_metrics(shared, "sample", metrics="total_counts", kind="violin",
+                 stripplot=True, ax=axes[1], show=False)
+```
+
+The example keeps the 27 shared transcript IDs. The default `al.concat(libraries)` keeps all 34 and records input membership in `varm["allos_measured"]`. [Review panel differences](docs/migration.md#8-concatenation) before interpreting usage. These thresholds apply only to this seven-gene demonstration.
 
 ## Sum transcript counts by gene
 

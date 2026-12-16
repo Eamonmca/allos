@@ -179,7 +179,8 @@ def qc_summary(
 
 
 def compare_qc(
-    datasets: Mapping[str, AnnData],
+    datasets: Mapping[str, AnnData] | AnnData,
+    groupby: str | None = None,
     *,
     layer: str = "counts",
     min_counts: int | None = None,
@@ -187,7 +188,9 @@ def compare_qc(
 ) -> pd.DataFrame:
     """Compare two or more named transcript datasets without merging matrices.
 
-    Returns one row per dataset in input order. Medians use all cells or spots,
+    Supply a mapping of dataset names to transcript AnnData objects or a
+    single AnnData and an obs column in groupby. Missing group labels are
+    excluded. Return medians and 25th and 75th percentiles over cells or spots,
     including those with zero assigned counts. Assignment, when available, is
     calculated over pooled counts. pct_empty refers to zero assigned counts.
     Pass either or both inclusive limits to preview retention of observations
@@ -196,7 +199,13 @@ def compare_qc(
     """
     from ._comparison import compare_qc as compare
 
-    return compare(datasets, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts)
+    return compare(
+        datasets,
+        groupby=groupby,
+        layer=layer,
+        min_counts=min_counts,
+        min_transcripts=min_transcripts,
+    )
 
 
 def compare_gene_counts(

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cached_property
+from warnings import warn
 
 import numpy as np
 import pandas as pd
@@ -150,6 +151,17 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
     groups, codes = _groups(adata, groupby, groups)
     mask = gene_mask(adata, gene)
     ids = adata.var_names[mask]
+    panels = adata.varm.get("allos_measured")
+    if panels is not None:
+        label = adata.uns["allos"]["concat_label"]
+        samples = adata.obs[label].iloc[codes >= 0].unique()
+        if not panels.loc[ids, samples].to_numpy().all():
+            warn(
+                f"Some {gene} transcripts are absent from an input panel. "
+                "Padded zeros cannot establish non-expression. Check varm['allos_measured'] "
+                "before interpreting usage.",
+                stacklevel=2,
+            )
     counts = count_layer(adata, layer, mask)
     totals = row_totals(counts)
     if groupby is None:
