@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from . import datasets
+from . import datasets, io
 
 __version__ = version("allos")
-__all__ = ["datasets"]
+__all__ = ["datasets", "io"]

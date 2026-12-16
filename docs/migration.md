@@ -6,38 +6,56 @@ The [original nbdev implementation](../legacy) is a snapshot of [main at 8676711
 
 **Implemented.** The three offline loaders retain the original names and return types. Importing `allos as al` makes them available directly through `al.datasets`. The [tests](../tests/test_datasets.py) cover counts, identifier consistency, indexed read access and object independence.
 
-The larger E18 mouse brain example downloads two SiCeLoRe matrices. Its loader depends on the decisions below and remains in the original implementation for now.
+The larger E18 mouse brain example downloads two SiCeLoRe matrices. Its combined loader remains in the original implementation pending the concatenation review.
 
 ## 2. Count input
 
-**Proposal for review.** Start with a generic matrix so a new quantifier needs no dedicated Allos reader. Handle the three priority file layouts with small adapters. Each adapter should call the same checks. See the [example inputs and expected counts](counts.md).
+**Implemented for local testing.** The [count tutorial](tutorials/03_count_input.ipynb) runs offline. The [source notes](counts.md) describe the public inputs used for testing.
+
+### Choosing counts
 
 ```python
 import allos as al
 
-# Proposed calls, one per input type
-adata = al.io.from_counts(counts, obs=cells, var=transcripts)
-adata = al.io.read_sicelore("sample.tsv.gz", sample="s190")
-adata = al.io.read_isoquant("sample.transcript_counts.tsv", sample="sample1")
-adata = al.io.read_wf_single_cell("sample.transcript_raw_feature_bc_matrix/")
+print(al.io.inspect_counts(adata))
+ready = al.io.from_anndata(adata)
+counts = ready.layers["counts"]
 ```
 
-For a long count table with a single record per cell and transcript, a user can build a small matrix in pandas. Only fill absent pairs with zero when the source explicitly omits zero counts. For large inputs, supply a sparse matrix with labelled metadata instead.
+The importer creates a separate in-memory AnnData. The count layer is a CSR matrix. Working values in `.X` can be normalised independently. This costs a second matrix when starting from raw counts. The count layer remains writable, so always direct transformations at the working matrix.
+
+| Where the original counts are | Selection |
+| --- | --- |
+| A layer called `counts` | `al.io.from_anndata(adata)` prefers that layer. The working `.X` is preserved, including normalised values. |
+| Only `.X` | `al.io.from_anndata(adata)` starts with two independent copies of the original counts. |
+| `.X` alongside other matrices | `al.io.from_anndata(adata, layer="X")` explicitly selects the working matrix. |
+| Another named layer | `al.io.from_anndata(adata, layer="umi")` selects that layer and retains the working `.X`. |
+| A verified raw snapshot | `al.io.from_anndata(adata, use_raw=True)` uses `.raw.X` and its own `.raw.var`. Both output matrices start from those counts. |
+
+A missing or invalid requested source raises an error. When several matrices are present without a `counts` layer, choose one explicitly. Use `transcript_key="transcriptId"` to take unique transcript identifiers from a column of the selected feature table. The result carries `.obs`, the selected `.var`, `.obsm`, `.obsp` and `.uns`. Extra layers, raw snapshots and feature embeddings stay in the original object. The inspection reports numeric checks without printing cell or transcript IDs. These checks cannot prove the identity or provenance of a count matrix.
+
+### New matrices and pipeline files
+
+`al.io.from_counts(counts, obs=cells, var=transcripts)` accepts a labelled DataFrame or a NumPy or SciPy matrix. For a DataFrame, the count labels determine order and the metadata must match exactly. For unlabelled matrices, supply indexed metadata in matrix order. Keep transcript versions and novel IDs. A gene map is optional at import. Symbols and stable gene IDs have distinct meanings.
+
+For a small long table with one entry per cell and transcript, use the following conversion only if the source omits pairs with zero counts. For larger inputs prefer sparse matrices.
 
 ```python
 assert table["count"].notna().all()
 counts = table.pivot(index="cell", columns="transcript_id", values="count").fillna(0)
+ready = al.io.from_counts(counts)
 ```
 
-| Decision | Proposed behaviour |
-| --- | --- |
-| Counts | Place unnormalised transcript counts in sparse `.X`. Require finite, nonnegative, whole values by default. Accept values such as 3.0. Reject fractional estimates with a clear error pending an explicit policy. Never round. TPM, CPM and log expression are outside this input contract. A numeric check alone cannot prove provenance. |
-| Axes | Rows represent cells, spots or samples. Columns represent transcripts. Use labelled DataFrame axes to align metadata and require exact label sets. For an unlabelled array or sparse matrix, require indexed `obs` and `var` in matrix order. Never guess orientation. |
-| Transcripts | Preserve unique versioned or novel transcript IDs in `.var_names`. Keep gene identifiers separate from symbols. A missing gene map should block operations that require it, while still allowing import. Preserve unassigned counts separately. |
-| Samples | Keep barcodes intact. A supplied `sample` populates `.obs["sample"]` without overwriting conflicting metadata. Distinguish biological replicates from libraries. Resolve barcode collisions at concatenation. |
-| Existing AnnData | Inspect `.X`, `.layers` and `.raw.X` independently. Use the feature table associated with the chosen matrix. Require an explicit source when more than one count matrix is plausible. |
+Each file reader takes a path and an optional `sample=` label. The readers preserve observation IDs and initialise independent `.X` and `.layers["counts"]` matrices. Inputs must be finite, nonnegative whole counts. Whole-valued floats such as 3.0 are accepted. Fractional estimates, including some bambu and IsoQuant outputs, are rejected without rounding. Avoid TPM, CPM and log expression.
 
-Test labels, shape, zeros, duplicate IDs, malformed counts, sparse orientation, compressed input and H5AD round trips. Start with the small SiCeLoRe examples, the ungrouped IsoQuant file and ONT MEX. Check grouped IsoQuant separately. Add FLAMES and bambu adapters as needed.
+| Reader | Input and output conventions |
+| --- | --- |
+| `read_sicelore` | TSV with `geneId`, `transcriptId`, optional `nbExons`, then barcodes. The sparse `.obsm["unassigned"]` holds `undef` counts by gene, in `.uns["unassigned_genes"]` order. The small CBS1 dataset exposes these as a labelled table for convenience. |
+| `read_isoquant` | Single-sample, wide grouped or linear grouped transcript count TSV, or the `.matrix.mtx` path with matching feature and barcode files. Missing linear pairs mean zero. Summary rows beginning with `__` go into `.obsm["summary"]`. An ungrouped file yields one observation. Verify whether grouped IDs represent cells or samples. |
+| `read_wf_single_cell` | Raw transcript MEX folder. The first feature column supplies transcript IDs, with column two used for ONT placeholders such as `unknown_00000`. Original feature fields and barcode suffixes are kept. |
+| `read_flames` | CSV with `transcript_id` and `gene_id` before the barcode columns. Novel identifiers are preserved. |
+
+All readers support gzip. During future module ports, functions requiring counts should default to `.layers["counts"]` and fail clearly if it is missing. Restrict the legacy `.X` fallback to the import step.
 
 ## Later modules
 

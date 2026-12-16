@@ -2,15 +2,41 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The first module provides offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
-## Try the datasets
+## Get started
 
 From a checkout of the `scverse` branch, install Allos in a fresh environment with Python 3.10 or later.
 
 ```bash
 python -m pip install .
 ```
+
+### Bring your own AnnData
+
+```python
+import allos as al
+
+print(al.io.inspect_counts(adata))
+ready = al.io.from_anndata(adata)
+counts = ready.layers["counts"]
+```
+
+Allos uses a layer named `counts` if present. For older objects with just `.X`, Allos checks those values and makes an independent copy. If your counts are in a different layer, specify its name with `layer="umi"`. You can normalise `ready.X` while keeping the count layer unchanged. The [count tutorial](docs/tutorials/03_count_input.ipynb) demonstrates both cases without downloading data.
+
+### Start from a matrix or a pipeline output
+
+| Input | Call |
+| --- | --- |
+| Cells or spots × transcripts | `al.io.from_counts(counts, obs=cells, var=transcripts)` |
+| SiCeLoRe isomatrix | `al.io.read_sicelore("sample.tsv.gz", sample="s190")` |
+| IsoQuant transcript counts | `al.io.read_isoquant("sample.transcript_counts.tsv", sample="s1")` |
+| Oxford Nanopore raw transcript MEX | `al.io.read_wf_single_cell("s1.transcript_raw_feature_bc_matrix/")` |
+| FLAMES | `al.io.read_flames("transcript_count.csv.gz")` |
+
+Rows are observations and columns are transcripts in the returned AnnData. Use unnormalised whole counts. See the [input formats and limitations](docs/migration.md#2-count-input).
+
+## Try the datasets
 
 ```python
 import allos as al
@@ -28,7 +54,7 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 
 | Function | Returns | Contents |
 | --- | --- | --- |
-| `al.datasets.mouse_spatial()` | `AnnData` | 120 spots × 19 transcripts. Raw counts in `.X` and coordinates in `.obsm["spatial"]`. |
+| `al.datasets.mouse_spatial()` | `AnnData` | 120 spots × 19 transcripts. Original counts in `.layers["counts"]` and coordinates in `.obsm["spatial"]`. |
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | Indexed *Myl6* alignments and 47 cell labels keyed by the CB barcode. The reads omit sequence and quality fields. |
 
@@ -39,7 +65,7 @@ The spatial and alignment examples come from separate measurements. The spatial 
 ```python
 section = al.datasets.mouse_spatial(full_section=True)
 print(section.shape)  # (2560, 50)
-print(section.X.sum())  # 80679
+print(section.layers["counts"].sum())  # 80679
 ```
 
 The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. Install the plotting dependencies with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.

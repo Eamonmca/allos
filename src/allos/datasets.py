@@ -4,7 +4,8 @@ from pathlib import Path
 
 import anndata as ad
 import pandas as pd
-from scipy.sparse import csr_matrix
+
+from .io import from_anndata, read_sicelore
 
 __all__ = ["mouse_bam", "mouse_gtf", "mouse_spatial"]
 
@@ -25,21 +26,17 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
     Returns
     -------
     anndata.AnnData
-        Sparse counts in ``.X``, full-resolution (x, y) pixel coordinates in
+        Sparse counts in ``.layers["counts"]``, an independent copy in ``.X``,
+        full-resolution (x, y) pixel coordinates in
         ``.obsm["spatial"]``, versioned transcript IDs in ``.var_names`` and
         gene symbols in ``.var["geneId"]``. In the full section, counts without
         an isoform assignment are stored by gene in ``.obsm["unassigned"]``.
     """
     if not full_section:
-        return ad.read_h5ad(_MOUSE / "spatial.h5ad")
+        return from_anndata(ad.read_h5ad(_MOUSE / "spatial.h5ad"))
 
     folder = _MOUSE / "cbs1"
-    table = pd.read_csv(folder / "CBS1_isomatrix.txt.gz", sep="\t")
-    features = table.iloc[:, :3]
-    counts = table.iloc[:, 3:].T.rename_axis("barcode")
-    assigned = features["transcriptId"] != "undef"
-    var = features.loc[assigned].set_index("transcriptId", drop=False).rename_axis(None)
-
+    data = read_sicelore(folder / "CBS1_isomatrix.txt.gz")
     # The matched Visium positions use a library suffix absent from the SiT matrix.
     positions = pd.read_csv(
         folder / "tissue_positions_list.csv.gz",
@@ -48,20 +45,17 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
     positions["barcode"] = positions["barcode"].str.removesuffix("-1")
     if not positions["barcode"].is_unique:
         raise ValueError("Duplicate CBS1 position barcodes")
-    spots = positions.set_index("barcode").loc[counts.index]
-    unassigned = counts.loc[:, ~assigned].copy()
-    unassigned.columns = features.loc[~assigned, "geneId"].to_list()
-    return ad.AnnData(
-        X=csr_matrix(counts.loc[:, assigned].to_numpy()),
-        obs=spots[["array_row", "array_col"]].copy(),
-        var=var,
-        obsm={"spatial": spots[["x", "y"]].to_numpy(), "unassigned": unassigned},
-        uns={
-            "section": "CBS1",
-            "counts_accession": "GSM4656183",
-            "positions_accession": "GSM4656180",
-        },
+    spots = positions.set_index("barcode").loc[data.obs_names]
+    data.obs = spots[["array_row", "array_col"]].rename_axis("barcode")
+    data.obsm["spatial"] = spots[["x", "y"]].to_numpy()
+    # Keep the small demo's labelled table for backwards compatibility.
+    data.obsm["unassigned"] = pd.DataFrame(
+        data.obsm["unassigned"].toarray(),
+        index=data.obs_names,
+        columns=data.uns.pop("unassigned_genes"),
     )
+    data.uns.update(section="CBS1", counts_accession="GSM4656183", positions_accession="GSM4656180")
+    return data
 
 
 def mouse_gtf() -> Path:
