@@ -144,3 +144,66 @@ def test_all_transcripts_wrapped_without_models(section):
         np.testing.assert_array_equal(
             dots.get_array(), expected[_order(dots, section.obsm["spatial"])]
         )
+
+
+def test_shared_spatial_axes_keep_image_orientation(section):
+    fig, axes = plt.subplots(1, 2, sharex=True, sharey=True)
+    for tid, ax in zip(IDS, axes, strict=True):
+        al.pl.isoform_embedding(section, "Clta", basis="spatial", transcripts=tid, ax=ax)
+    fig.canvas.draw()
+    assert all(ax.yaxis_inverted() for ax in axes)
+    np.testing.assert_allclose(axes[0].axis(), axes[1].axis())
+
+
+@pytest.mark.parametrize("layout", ["above", "left"])
+def test_narrow_section_keeps_marker_edges_inside_map(section, layout):
+    data = section[:2].copy()
+    data.obsm["spatial"] = np.array([[0, 0], [1, 1000]])
+    ax = al.pl.isoform_embedding(
+        data, "Clta", basis="spatial", top_n=1, layout=layout, show=False, size=144
+    )
+    ax.figure.canvas.draw()
+    dots = ax.collections[0]
+    radius = np.sqrt(dots.get_sizes()[0]) * ax.figure.dpi / 144
+    for x, y in ax.transData.transform(dots.get_offsets()):
+        assert ax.bbox.x0 + radius <= x <= ax.bbox.x1 - radius
+        assert ax.bbox.y0 + radius <= y <= ax.bbox.y1 - radius
+
+
+def test_detection_key_and_rare_support(section):
+    data = al.datasets.mouse_spatial(full_section=True)
+    counts = data.layers["counts"].toarray()
+    col = data.var_names.get_loc(IDS[0])
+    counts[:, col] = 0
+    counts[0, col] = 1
+    data.layers["counts"] = counts
+    fig = al.pl.isoform_embedding(
+        data, "Clta", transcripts=IDS[0], basis="spatial", metric="detection"
+    )
+    fig.canvas.draw()
+    track, ax, key = fig.axes
+    assert "Detected in 1/2,560 spots (<1%)" in [t.get_text() for t in track.texts]
+    legend = key.get_legend()
+    assert [t.get_text() for t in legend.get_texts()] == ["Undetected", "Detected"]
+    for value, handle in enumerate(legend.get_lines()):
+        np.testing.assert_allclose(handle.get_color(), ax.collections[0].cmap(float(value)))
+
+
+def test_psi_detection_fraction_excludes_unavailable_spots(section):
+    data = section[:4].copy()
+    counts = data.layers["counts"].toarray()
+    counts[:] = 0
+    counts[:3, data.var_names.get_indexer(IDS)] = [[0, 3], [2, 1], [1, 0]]
+    data.layers["counts"] = counts
+    for cutoff, expected in [(3, "Detected in 1/2 spots (50%)"), (4, "No eligible spots")]:
+        fig = al.pl.isoform_embedding(
+            data, "Clta", basis="spatial", transcripts=IDS[0], metric="psi", min_gene_counts=cutoff
+        )
+        fig.canvas.draw()
+        track, ax, _ = fig.axes
+        assert expected in [t.get_text() for t in track.texts]
+        legend = fig.legends[0]
+        assert "No estimate" in legend.get_texts()[0].get_text()
+        grey = mpl.colors.to_rgba(legend.get_lines()[0].get_color())
+        np.testing.assert_allclose(grey, ax.collections[0].cmap.get_bad())
+        assert not np.allclose(grey, ax.collections[0].cmap(0.0))

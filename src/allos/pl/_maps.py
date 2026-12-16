@@ -8,18 +8,18 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 from matplotlib.colors import FuncNorm, LinearSegmentedColormap, ListedColormap, Normalize
+from matplotlib.lines import Line2D
 
 from .._coordinates import coordinates, plot_values
 from .._density import _positive, weighted_density
 from ._spatial import _scanpy
-from ._style import INK, ISOFORM_COLORS, MUTED, STYLE, display, observation_unit
+from ._style import GRID, INK, ISOFORM_COLORS, MUTED, STYLE, display, observation_unit
 from ._tracks import _scale, draw_model, models_for
 
-_MISSING = "#d4d8de"
+_MISSING = "#b6bac1"
 _LABELS = {
     "counts": "Transcript counts",
     "cp10k": "Counts per 10,000",
-    "detection": "Detection",
     "psi": "Isoform usage (PSI)",
     "density": "Relative density",
 }
@@ -29,9 +29,10 @@ def _colours(values, metric, cmap):
     """Set one normalisation over every panel. Labels always show original units."""
     if cmap is None:
         stops = {
-            "counts": ["#e6edf2", "#7ac8ca", "#2188a2", "#24477c", "#24194c"],
-            "density": ["#e9edf3", "#94b3dc", "#5853a3", "#ae3779", "#ec7040", "#ffcb5c"],
-            "psi": ["#24428c", "#527ac3", "#9d70a4", "#de6176", "#f7ab39"],
+            "detection": ["#e4edf3", "#14658a"],
+            "counts": ["#e4edf3", "#5bc6c1", "#12859c", "#204e7c", "#171b4b"],
+            "density": ["#e6eef7", "#96b6df", "#5252a2", "#ae296e", "#ed5d39", "#ffbd41"],
+            "psi": ["#342065", "#77257c", "#bc386e", "#ee654e", "#ffb53d"],
         }
         cmap = LinearSegmentedColormap.from_list(metric, stops.get(metric, stops["counts"]))
     else:
@@ -55,13 +56,56 @@ def _colours(values, metric, cmap):
     return cmap, norm, ticks, [f"{v:,.0f}" if metric == "counts" else f"{v:.2g}" for v in ticks]
 
 
-def _key(fig, artist, label, ticks, labels, **placement):
+def _key(fig, artist, metric, ticks, labels, **placement):
+    if metric == "detection":
+        handles = [
+            Line2D([], [], marker="o", linestyle="none", color=artist.cmap(x), markersize=7)
+            for x in ticks
+        ]
+        ax = placement.get("cax", placement.get("ax"))
+        if "cax" in placement:
+            ax.set_axis_off()
+            location = dict(loc="center")
+        else:
+            location = dict(loc="upper center", bbox_to_anchor=(0.5, -0.07))
+        ax.legend(
+            handles,
+            labels,
+            **location,
+            ncol=2,
+            frameon=False,
+            handlelength=0.8,
+            handletextpad=0.4,
+            columnspacing=1.2,
+            fontsize=8.5,
+        )
+        return
     bar = fig.colorbar(artist, orientation="horizontal", **placement)
     bar.solids.set_rasterized(False)
+    # Adjacent polygons can show hairline seams in PDF and SVG viewers.
+    bar.solids.set_edgecolor("face")
+    bar.solids.set_linewidth(0.35)
     bar.outline.set_visible(False)
     bar.set_ticks(ticks, labels=labels)
-    bar.ax.tick_params(length=0, pad=3, labelsize=8, colors=MUTED)
-    bar.ax.set_title(label, fontsize=9, pad=5, color=INK)
+    bar.ax.tick_params(length=0, pad=3.5, labelsize=8.5, colors=MUTED)
+    bar.ax.set_title(_LABELS[metric], fontsize=9.5, pad=5, color=INK)
+
+
+def _support(raw, unit):
+    """Report detection over eligible observations without rounding rare events to zero."""
+    n = len(raw)
+    if not n:
+        return f"No eligible {unit}", ""
+    total, detected = raw.sum(), np.count_nonzero(raw)
+    pct = f"{detected / n:.0%}"
+    if 0 < detected * 100 < n:
+        pct = "<1%"
+    elif 0 < (n - detected) * 100 < n:
+        pct = ">99%"
+    return (
+        f"{total:,} count{'s' if total != 1 else ''}",
+        f"Detected in {detected:,}/{n:,} {unit if n != 1 else unit.removesuffix('s')} ({pct})",
+    )
 
 
 def _track(ax, tid, color, models, scale, support):
@@ -70,19 +114,28 @@ def _track(ax, tid, color, models, scale, support):
     ax.set_axis_off()
     model = models.get(tid)
     label_y = -0.35 if scale is not None else -0.06
-    ax.text(0, label_y, tid, va="bottom", fontsize=9, color=INK)
+    ax.text(0, label_y, tid, va="bottom", fontsize=9.5, color=INK)
     if model is not None:
         length = np.diff(model["exons"], axis=1).sum() / 1000
-        ax.text(1, label_y, f"{length:.2f} kb", ha="right", va="bottom", fontsize=8, color=MUTED)
+        ax.text(1, label_y, f"{length:.2f} kb", ha="right", va="bottom", fontsize=8.5, color=MUTED)
         draw_model(ax, model, color, scale)
     elif scale is not None:
-        ax.text(0.5, 0, "No GTF match", color=MUTED, va="center", ha="center", fontsize=8)
-    ax.text(0, 0.43 if scale is not None else 0.07, support, color=MUTED, va="top", fontsize=8)
+        ax.text(0.5, 0, "No GTF match", color=MUTED, va="center", ha="center", fontsize=8.5)
+    y = 0.46 if scale is not None else 0.07
+    ax.text(0, y, support[0], va="top", fontsize=8.25, color=INK)
+    ax.text(1, y, support[1], va="top", ha="right", fontsize=8.25, color=MUTED)
 
 
 def _heading(fig, gene, models, scale, artist, legend):
     w, h = fig.get_size_inches()
-    fig.text(0.2 / w, 1 - 0.28 / h, gene, fontsize=15, fontstyle="italic", va="center")
+    fig.text(
+        0.2 / w,
+        1 - (0.26 if models else 0.36) / h,
+        gene,
+        fontsize=16,
+        fontstyle="italic",
+        va="center",
+    )
     if models:
         ends = scale[0]
         chrom = next(iter(models.values()))["chrom"]
@@ -90,14 +143,14 @@ def _heading(fig, gene, models, scale, artist, legend):
             chrom = f"chr{chrom}"
         fig.text(
             0.2 / w,
-            1 - 0.52 / h,
+            1 - 0.51 / h,
             f"{chrom}  ·  {(ends[-1] - ends[0]) / 1000:.1f} kb",
             color=MUTED,
-            fontsize=8.5,
+            fontsize=9,
             va="center",
         )
-    length = min(w * 0.40, 2.45)
-    cax = fig.add_axes([(w - length - 0.30) / w, 1 - 0.42 / h, length / w, 0.09 / h])
+    length = min(w * 0.46, 2.5)
+    cax = fig.add_axes([(w - length - 0.36) / w, 1 - 0.42 / h, length / w, 0.09 / h])
     _key(fig, artist, *legend, cax=cax)
 
 
@@ -111,44 +164,73 @@ def _span(labels, size):
     return max(measure(t, font, ismath=False)[0] for t in labels) / 72
 
 
-def _layout(gene, ids, layout, scale, aspect, note, figsize):
+def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsize):
     """Return a map and track rectangle per transcript, in physical inches."""
     left = layout == "left"
     n = len(ids)
     cols = 1 if left else (2 if n == 4 else min(3, n))
     rows = ceil(n / cols)
-    margin, gap = 0.2, 0.34
-    strip = 0.96 if scale is not None else 0.46
-    label_width = max(3.05, 1.0 + _span(ids, 9))
+    margin, gap = 0.2, 0.40
+    strip = 1.04 if scale is not None else 0.5
+    label_width = max(
+        3.15, 0.95 + _span(ids, 9.5), 0.23 + _span([" ".join(pair) for pair in support], 8.25)
+    )
     side = label_width + gap if left else 0
-    panel = 2.55 if left else max(label_width, 3.35 if cols > 1 else 4.15)
-    top, bottom = 0.73, 0.38 if note else 0.14
-    extra = top + bottom + (rows - 1) * 0.26 + (0 if left else rows * strip)
+    panel = 2.65 if left else max(label_width, 3.35 if cols > 1 else 4.15)
+    top, bottom = 0.83, 0.39 if note else 0.12
+    extra = top + bottom + (rows - 1) * 0.20 + (0 if left else rows * strip)
     fixed = 2 * margin + side + (cols - 1) * gap
-    minimum = max(3.8, _span([gene], 15) + 3.2, _span([note], 8) + 0.4)
+    minimum = max(3.8, _span([gene], 16) + 3.4, _span([note], 8.5) + 0.7)
     width, height = figsize or (max(minimum, fixed + cols * panel), extra + rows * panel / aspect)
     mw, mh = (width - fixed) / cols, (height - extra) / rows
-    if mw < (1.45 if left else label_width - 0.23) or mh < 1.15 or width < minimum:
+    if mw < (1.45 if left else label_width - 0.08) or mh < 1.15 or width < minimum:
         raise ValueError("Increase figsize to leave room for the maps and transcript labels.")
     fig = plt.figure(figsize=(width, height), layout="none")
 
     def box(x, y, w, h):
         return [x / width, (height - y - h) / height, w / width, h / height]
 
+    def divider(y):
+        fig.add_artist(
+            Line2D(
+                [margin / width, 1 - margin / width],
+                [1 - y / height] * 2,
+                transform=fig.transFigure,
+                lw=0.65,
+                color=GRID,
+            )
+        )
+
+    divider(0.72)
     panels = []
     for i in range(n):
         row, col = divmod(i, cols)
         count = min(n - row * cols, cols)
         x = margin + side + (col + (cols - count) / 2) * (mw + gap)
-        y = top + row * (mh + 0.26 + (0 if left else strip))
+        y = top + row * (mh + 0.20 + (0 if left else strip))
         if left:
-            track = box(margin, y + mh / 2 - 0.33, label_width, 0.66)
+            track = box(margin, y + mh / 2 - 0.39, label_width, 0.78)
+            if row:
+                divider(y - 0.10)
         else:
             track = box(x, y + strip / 2 - 0.33, mw, 0.66)
             y += strip
         panels.append((track, box(x, y, mw, mh)))
-    if note:
-        fig.text(0.5, 0.17 / height, note, va="center", ha="center", fontsize=8, color=MUTED)
+    if unavailable:
+        swatch = Line2D([], [], linestyle="none", marker="o", color=_MISSING, markersize=6)
+        fig.legend(
+            [swatch],
+            [note],
+            loc="center",
+            bbox_to_anchor=(0.5, 0.18 / height),
+            handlelength=0.8,
+            handletextpad=0.55,
+            fontsize=8.5,
+            labelcolor=MUTED,
+            frameon=False,
+        )
+    elif note:
+        fig.text(0.5, 0.18 / height, note, va="center", ha="center", fontsize=8.5, color=MUTED)
     return fig, panels
 
 
@@ -203,22 +285,31 @@ def render(
     )
     scale = _scale(models) if models else None
     palette, norm, ticks, labels = _colours(values, metric, cmap)
-    legend = (_LABELS[metric], ticks, labels)
-    note = "Grey · unavailable" if np.isnan(values).any() else ""
+    legend = (metric, ticks, labels)
+    unit = observation_unit(adata).lower()
+    unavailable = np.isnan(values).any()
+    note = ""
     if metric == "psi":
         n = np.isfinite(values[:, 0]).sum()
-        note = f"Gene counts ≥ {min_gene_counts:,}  ·  {n:,} / {len(xy):,}"
-        if n < len(xy):
-            note += "  ·  Grey = NA" if ax is not None else "  ·  Grey = no estimate"
+        note = f"{n:,} / {len(xy):,} {unit}  ·  Gene counts ≥ {min_gene_counts:,}"
+    if unavailable:
+        key = "No estimate" if ax is None else "Grey = NA"
+        note = f"{key}    ·    {note}" if note else key
     # Isolate all Scanpy plotting state, including categorisation and palettes.
     view = AnnData(obs=pd.DataFrame(index=adata.obs_names), obsm={"X_map": xy})
     spatial = basis.removeprefix("X_") == "spatial"
-    unit = observation_unit(adata).lower()
-    delta = np.ptp(xy, axis=0)
+    lo, hi = xy.min(axis=0), xy.max(axis=0)
+    delta = hi - lo
     aspect = np.clip(delta[0] / delta[1], 0.78, 1.6) if delta[1] else 1
     with mpl.rc_context(STYLE):
         if ax is None:
-            fig, panels = _layout(gene, data.ids, layout, scale, aspect, note, figsize)
+            support = [
+                _support(counts[np.isfinite(colours)], unit)
+                for counts, colours in zip(data.counts.T, values.T, strict=True)
+            ]
+            fig, panels = _layout(
+                gene, data.ids, layout, scale, aspect, support, note, unavailable, figsize
+            )
         else:
             fig, panels = ax.figure, [(None, None)]
         axes = []
@@ -226,28 +317,20 @@ def render(
             for i, (track, panel) in enumerate(panels):
                 tid = data.ids[i]
                 if ax is None:
-                    valid = np.isfinite(values[:, i])
-                    raw = data.counts[valid, i]
-                    total = raw.sum()
-                    support = (
-                        f"{total:,} count{'s' if total != 1 else ''}  ·  "
-                        f"{np.count_nonzero(raw):,} / {len(raw):,} {unit}"
-                    )
-                    if not len(raw):
-                        support = f"No eligible {unit}"
                     _track(
                         fig.add_axes(track, label=f"structure-{i}"),
                         tid,
                         ISOFORM_COLORS[i % len(ISOFORM_COLORS)],
                         models,
                         scale,
-                        support,
+                        support[i],
                     )
                     target = fig.add_axes(panel, label=f"map-{i}")
                 else:
                     target = ax
                 w, h = target.get_window_extent().size / fig.dpi
-                area = min(45, (0.62 if spatial else 0.32) * (min(w, h) * 72) ** 2 / len(xy))
+                short = min(w, h) * 72
+                area = size or min(45, (0.65 if spatial else 0.36) * short**2 / len(xy))
                 view.obs["value"] = values[:, i]
                 sc.pl.embedding(
                     view,
@@ -257,7 +340,7 @@ def render(
                     norm=norm,
                     cmap=palette,
                     na_color=_MISSING,
-                    size=area if size is None else size,
+                    size=area,
                     marker="o",
                     frameon=False,
                     colorbar_loc=None,
@@ -267,10 +350,15 @@ def render(
                 )
                 artist = target.collections[-1]
                 artist.set_rasterized(False)
-                target.margins(0.035)
+                # Pad both dimensions by the same physical distance, even on thin sections.
+                diameter = np.sqrt(area)
+                padding = max(0.035, 0.5 * diameter / max(short - diameter, 1)) * delta.max()
+                if padding:
+                    target.update_datalim([lo - padding, hi + padding])
+                    target.margins(0)
                 target.set_aspect("equal", adjustable="box")
                 if spatial:
-                    target.invert_yaxis()
+                    target.yaxis.set_inverted(True)
                 axes.append(target)
             if ax is None:
                 _heading(fig, gene, models, scale, artist, legend)
