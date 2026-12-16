@@ -150,3 +150,38 @@ def test_log_support_panel_has_room_for_raw_medians():
             assert left.get_window_extent(renderer).x1 + 6 < right.get_window_extent(renderer).x0
     finally:
         plt.close(fig)
+
+
+def test_joint_preview_is_visible_and_matches_filter_for_tied_rows(sample):
+    opts = dict(min_counts=2, min_transcripts=2, layer="umi")
+    preview = al.pp.filter_cells(sample, preview=True, **opts)
+    fig = al.pl.qc_scatter(sample, **opts, log=True)
+    try:
+        fig.canvas.draw()
+        ax, top, side = fig.axes
+        assert preview.keep.tolist() == [True, False, True, False]
+        assert "2 of 4 retained  (50.0%)" in fig.texts[0].get_text()
+        assert ax.get_xlim() == top.get_xlim() and ax.get_ylim() == side.get_ylim()
+        assert ax.get_xlim()[1] >= np.log1p(4) and ax.get_ylim()[1] >= np.log1p(2)
+        assert [p.get_height() for p in top.patches if p.get_height()] == [1, 2, 1]
+        np.testing.assert_allclose(ax.lines[0].get_xdata(), np.log1p(2))
+        np.testing.assert_allclose(ax.lines[1].get_ydata(), np.log1p(2))
+        assert "2" in [t.get_text() for t in ax.get_xticklabels()]
+    finally:
+        plt.close(fig)
+    with pytest.raises(ValueError, match="default"):
+        al.pl.qc_scatter(sample, **opts, axis="var")
+
+
+def test_violin_preserves_raw_quartiles_on_log_axis(sample):
+    sample.layers["umi"] = sparse.csr_matrix([[0, 0, 0], [8, 0, 0], [2, 0, 0], [0, 0, 0]])
+    fig = al.pl.qc_metrics(
+        sample, "batch", kind="violin", log=True, layer="umi", metrics="total_counts"
+    )
+    try:
+        ax = fig.axes[0]
+        np.testing.assert_allclose(ax.lines[-1].get_ydata(), np.log1p(4))
+        np.testing.assert_allclose(ax.lines[-2].get_ydata(), np.log1p([2, 6]))
+        assert [t.get_text() for t in ax.get_xticklabels()] == ["A\nn = 1", "B\nn = 2"]
+    finally:
+        plt.close(fig)

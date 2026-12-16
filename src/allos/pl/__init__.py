@@ -29,6 +29,8 @@ __all__ = [
     "count_rank",
     "length_bias",
     "compare_gene_counts",
+    "compare_qc",
+    "spatial_qc",
     "isoforms_per_gene",
     "transcript_lengths",
     "transcript_biotypes",
@@ -248,7 +250,8 @@ def qc_metrics(
     With groupby, the default is a per-group summary of the median, middle
     50% and 5th–95th percentiles. Use kind="violin" for distributions with
     a median point and interquartile range. log=True plots log1p values for
-    histograms and violins. Undefined values are omitted for each metric.
+    histograms and violins with original units on the ticks. Percentiles use
+    the raw values. Undefined values are omitted for each metric.
     """
     if kind is None:
         kind = "hist" if groupby is None else "summary"
@@ -264,17 +267,36 @@ def qc_metrics(
 
 
 def qc_scatter(
-    adata, x=None, y=None, *, axis="obs", log=False, layer="counts", figsize=None
+    adata,
+    x=None,
+    y=None,
+    *,
+    axis="obs",
+    log=False,
+    layer="counts",
+    min_counts=None,
+    min_transcripts=None,
+    figsize=None,
 ) -> Figure:
     """Compare two numeric QC columns with marginal histograms and Spearman correlation.
 
     Defaults to assigned counts versus detected transcripts. On axis="var"
     the default compares transcript counts to cells or spots with counts.
     For spliced length versus abundance, use axis="var", x="transcript_length",
-    y="total_counts". Only finite pairs contribute. log=True plots log1p values.
+    y="total_counts". Only finite pairs contribute. log=True uses log1p spacing
+    with original units on the ticks. On the default axes, set min_counts
+    and/or min_transcripts to preview the same inclusive rules as filter_cells.
     """
     return _renderer("_distributions", "scatter")(
-        adata, x, y, axis=axis, layer=layer, log=log, figsize=figsize
+        adata,
+        x,
+        y,
+        axis=axis,
+        layer=layer,
+        log=log,
+        figsize=figsize,
+        min_counts=min_counts,
+        min_transcripts=min_transcripts,
     )
 
 
@@ -366,16 +388,63 @@ def transcript_biotypes(
     )
 
 
-def compare_gene_counts(
-    adata, other, *, labels=("A", "B"), layer="counts", other_layer="counts", figsize=None
+def spatial_qc(
+    adata, *, layer="counts", min_counts=None, min_transcripts=None, figsize=None
 ) -> Figure:
-    """Show correlation and Bland–Altman agreement of pooled raw gene counts.
+    """Map assigned counts and transcript detections in tissue image coordinates.
+
+    Uses Scanpy on obsm["spatial"] (x, y with y increasing downwards).
+    Pass either or both thresholds for a third map of the filter_cells preview.
+    Requires allos[scanpy]. Leaves the input unchanged.
+    """
+    return _renderer("_spatial")(
+        adata, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts, figsize=figsize
+    )
+
+
+def compare_qc(
+    datasets, *, layer="counts", min_counts=None, min_transcripts=None, figsize=None
+) -> Figure:
+    """Compare independent transcript datasets supplied as a name-to-AnnData mapping.
+
+    Each row shows the unfiltered sample size and per-observation medians.
+    With either threshold, compare the percentages of observations and counts
+    retained. Bars start at zero and use a separate scale per column.
+    See get.compare_qc for exact values, including empty and assignment rates.
+    """
+    return _renderer("_comparison", "libraries")(
+        datasets,
+        layer=layer,
+        min_counts=min_counts,
+        min_transcripts=min_transcripts,
+        figsize=figsize,
+    )
+
+
+def compare_gene_counts(
+    adata,
+    other,
+    *,
+    labels=("A", "B"),
+    layer="counts",
+    other_layer="counts",
+    scale="counts",
+    figsize=None,
+) -> Figure:
+    """Show correlation and Bland–Altman differences of pooled gene abundances.
 
     Both panels use shared genes detected in either object and natural log1p
-    counts. Differences are B minus A. Dashed limits are the mean difference
-    plus and minus 1.96 sample standard deviations. No depth normalisation or
-    barcode matching is performed. See get.compare_gene_counts for the table.
+    values. Use scale="cpm" for counts per million over shared genes, or
+    "counts" for raw totals. Differences are B minus A. Dashed limits are
+    the mean difference plus and minus 1.96 sample standard deviations.
+    No barcode matching is performed. See get.compare_gene_counts for the table.
     """
     return _renderer("_comparison")(
-        adata, other, labels=labels, layer=layer, other_layer=other_layer, figsize=figsize
+        adata,
+        other,
+        labels=labels,
+        layer=layer,
+        other_layer=other_layer,
+        scale=scale,
+        figsize=figsize,
     )

@@ -48,13 +48,54 @@ def contrast(rgba):
     return "white" if np.dot(rgba[:3], [0.299, 0.587, 0.114]) < 0.54 else "#17171b"
 
 
+# QC uses blue for abundance, teal for retention and warm marks for excluded data.
+BLUE = "#2375a2"
+TEAL = "#148477"
+EXCLUDE = "#c04e36"
+GRID = "#e3eaee"
+QC_STYLE = {
+    **STYLE,
+    "axes.titlesize": 10,
+    "axes.titleweight": "bold",
+    "axes.titlepad": 10,
+    "axes.grid": False,
+    "axes.facecolor": "white",
+    "figure.facecolor": "white",
+    "figure.constrained_layout.w_pad": 0.13,
+    "figure.constrained_layout.h_pad": 0.12,
+    "figure.constrained_layout.wspace": 0.055,
+    "figure.constrained_layout.hspace": 0.07,
+}
+
+
+def observation_unit(adata):
+    """Distinguish array spots from individual cells with imaging coordinates."""
+    if {"array_row", "array_col"} <= set(adata.obs):
+        return "Spots"
+    return "Observations" if "spatial" in adata.obsm else "Cells"
+
+
+def heading(ax, title, stat=None):
+    ax.set_title(title, loc="left")
+    if stat:
+        ax.set_title(stat, loc="right", fontsize=8.5, color=MUTED, fontweight="normal")
+
+
+def mark_median(ax, median):
+    """Keep the median legible over both filled and empty histogram bins."""
+    from matplotlib import patheffects as pe
+
+    line = ax.axvline(median, color=INK, ls=(0, (3, 2)), lw=1.35, clip_on=False)
+    line.set_path_effects([pe.withStroke(linewidth=2.9, foreground="white")])
+
+
 def clean_axis(ax, *, grid="y"):
     """Use a light scale and leave the drawing area open."""
     ax.spines[:].set_visible(False)
     ax.set_axisbelow(True)
     ax.tick_params(length=0, colors=MUTED, labelsize=8, pad=5)
     if grid:
-        ax.grid(axis=grid, color="#e2e8ec", linewidth=0.65)
+        ax.grid(axis=grid, color=GRID, linewidth=0.6)
 
 
 def scatter_density(ax, x, y):
@@ -62,18 +103,22 @@ def scatter_density(ax, x, y):
     from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
     if len(x) > 1000 and np.ptp(x) and np.ptp(y):
-        cmap = LinearSegmentedColormap.from_list("counts", ["#8cc6df", ISOFORM_COLORS[0], INK])
-        return ax.hexbin(x, y, gridsize=55, mincnt=1, cmap=cmap, norm=LogNorm())
-    ax.scatter(x, y, s=14, color=ISOFORM_COLORS[0], edgecolors="none", alpha=0.75)
+        cmap = LinearSegmentedColormap.from_list("counts", ["#a5cfde", BLUE, "#10324d"])
+        return ax.hexbin(x, y, gridsize=55, mincnt=1, cmap=cmap, norm=LogNorm(), linewidths=0.15)
+    ax.scatter(x, y, s=25, color=BLUE, edgecolors="white", linewidths=0.55, alpha=0.85)
     return None
 
 
 def density_scale(fig, axes, meshes, label):
     """Use one log density scale and keep the colour strip editable in SVG."""
-    vmax = max(2, *(mesh.get_array().max() for mesh in meshes))
+    vmax = max(2, *(int(mesh.get_array().max()) for mesh in meshes))
     for mesh in meshes:
         mesh.set_clim(1, vmax)
-    bar = fig.colorbar(meshes[0], ax=axes, fraction=0.035, pad=0.02, aspect=32)
+    bar = fig.colorbar(meshes[0], ax=axes, fraction=0.035, pad=0.026, shrink=0.82, aspect=32)
     bar.solids.set_rasterized(False)
-    bar.set_label(f"{label} per bin")
+    ticks = np.unique(np.geomspace(1, vmax, 5).round().astype(int))
+    bar.set_ticks(ticks, labels=[f"{t:,}" for t in ticks])
+    bar.minorticks_off()
+    bar.ax.tick_params(length=0, colors=MUTED, labelsize=8, pad=4)
+    bar.set_label(f"{label} per bin", fontsize=8.5)
     bar.outline.set_visible(False)

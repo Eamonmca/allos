@@ -1,5 +1,6 @@
 """Retrieve count summaries and transcript models from AnnData."""
 
+from collections.abc import Mapping
 from copy import deepcopy
 from pathlib import Path
 
@@ -177,17 +178,45 @@ def qc_summary(
     return _qc.summary(adata, layer, groupby, groups)
 
 
+def compare_qc(
+    datasets: Mapping[str, AnnData],
+    *,
+    layer: str = "counts",
+    min_counts: int | None = None,
+    min_transcripts: int | None = None,
+) -> pd.DataFrame:
+    """Compare two or more named transcript datasets without merging matrices.
+
+    Returns one row per dataset in input order. Medians use all cells or spots,
+    including those with zero assigned counts. Assignment, when available, is
+    calculated over pooled counts. pct_empty refers to zero assigned counts.
+    Pass either or both inclusive limits to preview retention of observations
+    and assigned counts with the same rules as pp.filter_cells. A percentage
+    with no denominator is missing. Compare like panels and observation units.
+    """
+    from ._comparison import compare_qc as compare
+
+    return compare(datasets, layer=layer, min_counts=min_counts, min_transcripts=min_transcripts)
+
+
 def compare_gene_counts(
-    adata: AnnData, other: AnnData, *, layer: str = "counts", other_layer: str = "counts"
+    adata: AnnData,
+    other: AnnData,
+    *,
+    layer: str = "counts",
+    other_layer: str = "counts",
+    scale: str = "counts",
 ) -> pd.DataFrame:
     """Compare pooled counts for gene keys shared by two AnnData objects.
 
     Each input may hold transcripts or the gene-level output of gene_counts.
-    Rows follow the first input. counts_a and counts_b are raw totals,
-    log_mean is the average of their natural log1p values and log_difference
-    is log1p(B) minus log1p(A). All shared genes are retained, including zeros.
-    Different numbers of cells and sequencing depths affect this comparison.
+    Rows follow the first input. counts_a and counts_b are always raw totals.
+    With scale="cpm", add cpm_a and cpm_b by dividing each library by its own
+    total over shared genes and multiplying by one million. Both totals must
+    be positive. Using the selected scale, log_mean is the mean of the natural
+    log1p values and log_difference is log1p(B) minus log1p(A). All shared
+    genes are retained, including zeros. Scaling does not match cell types.
     """
     from ._comparison import compare_gene_counts as compare
 
-    return compare(adata, other, layer=layer, other_layer=other_layer)
+    return compare(adata, other, layer=layer, other_layer=other_layer, scale=scale)

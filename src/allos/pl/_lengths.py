@@ -7,7 +7,7 @@ from matplotlib.ticker import MaxNLocator, PercentFormatter
 
 from .. import _genes, _qc
 from ..transcript_data import MODELS, TranscriptData
-from ._style import INK, ISOFORM_COLORS, MUTED, STYLE, clean_axis
+from ._style import BLUE, MUTED, QC_STYLE, TEAL, clean_axis, heading, mark_median
 
 
 def _lengths(adata, layer, min_counts, transcript_data=None):
@@ -29,8 +29,14 @@ def _lengths(adata, layer, min_counts, transcript_data=None):
         lengths = reference.reindex(adata.var_names)
     detected = counts > 0
     use = detected & lengths.notna().to_numpy()
-    label = f"{use.sum():,} / {detected.sum():,} detected transcripts matched"
-    return reference.to_numpy() / 1000, lengths.to_numpy()[use] / 1000, counts[use], label
+    label = f"{use.sum():,} / {detected.sum():,} detected IDs matched"
+    return (
+        reference.to_numpy() / 1000,
+        lengths.to_numpy()[use] / 1000,
+        counts[use],
+        label,
+        counts.sum(),
+    )
 
 
 def _edges(kb, limit):
@@ -69,10 +75,9 @@ def _median(kb, weights):
 def distribution(adata, *, layer="counts", min_counts=1, weight_by_counts=False, figsize=None):
     if not isinstance(weight_by_counts, (bool, np.bool_)):
         raise TypeError("weight_by_counts must be True or False.")
-    _, kb, counts, label = _lengths(adata, layer, min_counts)
-    with mpl.rc_context(STYLE):
-        fig, ax = plt.subplots(figsize=figsize or (6.4, 3.25), layout="constrained")
-        ax.set_title(label, loc="left", fontsize=9, color=MUTED, pad=10)
+    _, kb, counts, label, total = _lengths(adata, layer, min_counts)
+    with mpl.rc_context(QC_STYLE):
+        fig, ax = plt.subplots(figsize=figsize or (6.6, 3.3), layout="constrained")
         if not len(kb):
             ax.set_axis_off()
             ax.text(0.5, 0.5, "No detected models", ha="center", color=MUTED)
@@ -84,13 +89,21 @@ def distribution(adata, *, layer="counts", min_counts=1, weight_by_counts=False,
             kb,
             edges,
             weights=100.0 * weights / weights.sum(),
-            color=ISOFORM_COLORS[0],
+            color=TEAL if weight_by_counts else BLUE,
             edgecolor="white",
             linewidth=0.6,
         )
-        ax.axvline(median, color=INK, ls="--", lw=1.2, clip_on=False)
-        ax.set_title(f"Median {median:.3g} kb", loc="right", fontsize=9, pad=10)
-        ax.set_ylabel("Assigned counts" if weight_by_counts else "Transcripts")
+        mark_median(ax, median)
+        heading(ax, label, f"Median  {median:.3g} kb")
+        if weight_by_counts:
+            ax.set_ylabel(f"Assigned counts  (n = {counts.sum():,})")
+            fig.supxlabel(
+                f"Matched models cover {100 * counts.sum() / total:.1f}% of {total:,} counts  ·  ≥{min_counts:,} per transcript",
+                fontsize=8.5,
+                color=MUTED,
+            )
+        else:
+            ax.set_ylabel(f"Transcripts  (n = {len(kb):,})")
         ax.yaxis.set_major_formatter(
             PercentFormatter(100, decimals=1 if ax.get_ylim()[1] < 5 else 0)
         )
@@ -99,27 +112,30 @@ def distribution(adata, *, layer="counts", min_counts=1, weight_by_counts=False,
 
 
 def bias(adata, *, layer="counts", min_counts=1, transcript_data=None, figsize=None):
-    ref, kb, _, label = _lengths(adata, layer, min_counts, transcript_data)
+    ref, kb, _, label, _ = _lengths(adata, layer, min_counts, transcript_data)
     universe = "Reference GTF" if transcript_data is not None else "Measured models"
-    with mpl.rc_context(STYLE):
+    with mpl.rc_context(QC_STYLE):
         if not len(kb):
             fig, ax = plt.subplots(figsize=figsize or (6.4, 1.8), layout="constrained")
             ax.set_axis_off()
             ax.text(0.5, 0.5, f"No detected models\n{label}", ha="center", color=MUTED)
             return fig
         fig, (hist, ratio, cdf) = plt.subplots(
-            1, 3, figsize=figsize or (9.8, 3.25), layout="constrained"
+            1, 3, figsize=figsize or (10.3, 3.7), layout="constrained"
         )
         edges, log = _edges(ref, 18)
-        labels = [f"{universe} ({len(ref):,})", label]
+        labels = [f"{universe} ({len(ref):,})", f"≥{min_counts:,} counts   ·   {label}"]
         pct, _, _ = hist.hist(
             [ref, kb],
             edges,
             weights=[np.full(len(v), 100 / len(v)) for v in (ref, kb)],
-            color=[MUTED, ISOFORM_COLORS[0]],
+            color=["#94a6b0", BLUE],
             label=labels,
             rwidth=0.9,
         )
+        heading(hist, "Length distribution")
+        heading(ratio, "Relative abundance")
+        heading(cdf, "Cumulative distribution")
         hist.set_ylabel("Transcripts")
         hist.yaxis.set_major_formatter(PercentFormatter(100, decimals=0))
         ratio.axhline(1, c=MUTED, lw=0.9, ls="--")
@@ -129,13 +145,16 @@ def bias(adata, *, layer="counts", min_counts=1, transcript_data=None, figsize=N
             center[valid],
             pct[1, valid] / pct[0, valid],
             s=23,
-            color=ISOFORM_COLORS[0],
+            color=BLUE,
             zorder=3,
             clip_on=False,
         )
+        ratio.vlines(
+            center[valid], 1, pct[1, valid] / pct[0, valid], color=BLUE, lw=1.3, alpha=0.75
+        )
         ratio.set_ylabel("Detected / reference share")
         ratio.yaxis.set_major_formatter("{x:g}×")
-        for values, colour, lw in [(ref, MUTED, 2.8), (kb, ISOFORM_COLORS[0], 1.4)]:
+        for values, colour, lw in [(ref, "#94a6b0", 2.8), (kb, BLUE, 1.7)]:
             x, n = np.unique(values, return_counts=True)
             cdf.step(
                 np.r_[edges[0], x, edges[-1]],
@@ -148,5 +167,8 @@ def bias(adata, *, layer="counts", min_counts=1, transcript_data=None, figsize=N
         cdf.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         for ax in (hist, ratio, cdf):
             _axis(ax, edges, log)
-        fig.legend(loc="outside upper center", ncols=2, frameon=False, handlelength=1.3)
+        ratio.set_ylim(-0.04 * ratio.get_ylim()[1], ratio.get_ylim()[1])
+        fig.legend(
+            loc="outside upper center", ncols=2, frameon=False, handlelength=1.3, borderaxespad=0.7
+        )
     return fig

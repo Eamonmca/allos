@@ -12,7 +12,7 @@ With Python 3.10 or later and Git authenticated for this private repository, ins
 python -m pip install "allos[plot] @ git+https://github.com/Eamonmca/allos.git@scverse"
 ```
 
-Omit `[plot]` for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
+Use `[scanpy]` in place of `[plot]` for the tissue maps. Omit the extras for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
 
 **[Open the test notebook in Colab](https://colab.research.google.com/github/Eamonmca/allos/blob/scverse/docs/tutorials/06_colab.ipynb)** or [view its source](docs/tutorials/06_colab.ipynb). The notebook uses the private branch, public mouse counts and the repository tests. In Colab, grant this notebook access to a secret named `GITHUB_TOKEN` with read-only Contents access to this repository. Then choose **Runtime → Run all**. Keep the token out of notebook cells.
 
@@ -96,6 +96,7 @@ al.pl.qc_metrics(data)
 al.pl.count_rank(data, min_counts=5)
 
 rules = dict(min_counts=5, min_transcripts=3)
+al.pl.qc_scatter(data, **rules)
 review = al.pp.filter_cells(data, preview=True, **rules)
 print(review["keep"].value_counts())
 spots = al.pp.filter_cells(data, **rules)
@@ -104,6 +105,20 @@ spots = al.pp.filter_cells(data, **rules)
 The example cutoffs illustrate the workflow on this panel. Choose cutoffs on your full matrix for library QC. Filters return independent copies. Use `al.pp.filter_genes` to keep whole genes or `al.pp.filter_transcripts` to remove individual isoforms. Each supports the same preview. Removing isoforms changes subsequent gene totals and PSI.
 
 The [QC tutorial](docs/tutorials/07_quality_control.ipynb) walks through the plots, decisions, counts retained, GTF coverage and H5AD reload. It runs offline with the installed package and the bundled CBS1 section. The optional E18 comparison reads a separate matrix if available. See [QC definitions](docs/migration.md#7-quality-control).
+
+### Check whether a filter treats libraries differently
+
+Use transcript AnnData objects with comparable features and the same count units. The overview keeps each library separate. Medians include empty cells. The two retention columns show the fractions of cells and assigned counts kept by the same rule.
+
+```python
+libraries = {"s190": first, "s951": second}
+limits = dict(min_counts=2000, min_transcripts=1000)
+summary = al.get.compare_qc(libraries, **limits)
+al.pl.compare_qc(libraries, **limits)
+al.pl.compare_gene_counts(first, second, labels=tuple(libraries), scale="cpm")
+```
+
+For sections with image coordinates, `al.pl.spatial_qc(data, **rules)` shows where the discarded spots fall. The [QC guide](docs/migration.md#compare-libraries) explains the denominators and gives the plotting citations.
 
 ## Sum transcript counts by gene
 

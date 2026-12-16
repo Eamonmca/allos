@@ -71,7 +71,7 @@ All readers support gzip. During future module ports, functions requiring counts
 
 ## 4. Basic isoform plots
 
-**Draft for review.** The [plotting tutorial](tutorials/05_isoform_plots.ipynb) uses the bundled spatial section and a separate example with simulated replicates. The only extra dependency for plotting is Matplotlib (`.[plot]`). Each function returns a figure.
+**Draft for review.** The [plotting tutorial](tutorials/05_isoform_plots.ipynb) uses the bundled spatial section and a separate example with simulated replicates. The `.[plot]` extra includes Matplotlib and Seaborn. Use `.[scanpy]` to include spatial QC. Each function returns a figure.
 
 | Function in `al.pl` | What it shows |
 | --- | --- |
@@ -140,9 +140,12 @@ Set `inplace=True` to store these columns with the prefix `allos_` in `.obs` and
 | Call in `al.pl` | Question |
 | --- | --- |
 | `qc_metrics(adata)` | How are counts and distinct detections distributed? The dashed mark is the median. |
-| `qc_metrics(adata, axis="var", log=True)` | How many transcripts have low counts, few supporting cells or a small share of gene counts? Histograms use natural log1p values and report raw medians. |
+| `qc_metrics(adata, axis="var", log=True)` | How many transcripts have low counts, few supporting cells or a small share of gene counts? Natural log1p spacing keeps ticks and medians in original units. The parent gene total occurs once per measured transcript. |
 | `count_rank(adata, min_counts=5)` | How many cells or spots and what fraction of counts would a depth limit retain? Use `axis="var"` for transcripts. |
 | `qc_scatter(adata)` | How does transcript detection change with assigned depth? Choose any two numeric QC columns on the same axis. Marginal histograms and Spearman correlation use the same finite pairs. |
+| `qc_scatter(adata, min_counts=5, min_transcripts=3)` | How many observations meet both limits? Shading marks the excluded ranges. Counts use individual rows, even if a hexagon straddles the boundary. |
+| `spatial_qc(adata, min_counts=5, min_transcripts=3)` | Are exclusions concentrated in a spatial domain? This uses full-resolution image coordinates in `obsm["spatial"]` with y increasing downwards. |
+| `compare_qc(libraries, min_counts=2000)` | How do depth, complexity and retention vary between named libraries? |
 | `isoforms_per_gene(adata)` | How many detected genes have one, two to three, four to five or at least six detected transcripts? The corresponding `al.get` table also keeps zero rows. |
 | `transcript_biotypes(adata)` | What share of detected transcript IDs has each biotype or lacks a model? |
 | `transcript_lengths(adata)` | How are spliced lengths distributed among detected models? Use `weight_by_counts=True` to weight by assigned counts. |
@@ -166,9 +169,28 @@ Each filter reads the selected raw count layer, applies all specified limits inc
 
 Use a whole-gene filter to preserve all measured isoforms for later PSI. The old `filter_transcripts_by_abundance` corresponds to `filter_transcripts(adata, min_pct_gene=1)` for a 1% pooled threshold. A transcript with high usage in a small group can fail this pooled rule. Inspect the preview and keep the original object for full-denominator analyses. After transcript removal, gene counts, PSI and assignment percentages describe the retained matrix. Counts removed by filtering are never reclassified as unassigned. Recheck spot or cell thresholds explicitly. Stored Allos QC columns are refreshed on the filtered copy. Revisit any external embeddings or other analysis results that depend on the previous feature set.
 
+### Compare libraries
+
+```python
+libraries = {"s190": first, "s951": second}
+rules = dict(min_counts=2000, min_transcripts=1000)
+summary = al.get.compare_qc(libraries, **rules)
+fig = al.pl.compare_qc(libraries, **rules)
+```
+
+Supply two or more transcript AnnData objects in display order. There is no concatenation or barcode matching. Each blue column shows the median across all observations in one dataset, including empty rows. The bars run from zero to the largest median in that column. The green bars use 0–100% and appear when you supply one or both thresholds. They show the fractions of observations and assigned counts retained using `al.pp.filter_cells(..., preview=True)`. The table also includes the measured panel size, percentage with no assigned counts, and pooled assignment rate when available. A missing denominator gives a missing rate.
+
+Compare the same unit of observation, quantification method and feature panel. The function warns when transcript IDs or their gene assignments differ. A fixed cutoff may affect libraries unequally even when they have similar median counts. Review those differences before filtering. The example uses two E18 libraries. A seven-gene tissue panel cannot serve as a whole-transcriptome comparator.
+
 ### Compare gene counts
 
 `al.get.compare_gene_counts(a, b)` pools the named raw layers of two transcript objects or outputs from `al.get.gene_counts`. It matches shared gene keys, checks known IDs and returns counts plus the mean and difference of log1p totals. `al.pl.compare_gene_counts(a, b, labels=("s190", "s951"))` shows correlation and a Bland–Altman plot for genes detected in either object. The difference is the second value minus the first. These are descriptive comparisons of raw totals. Different sample sizes and sequencing depths affect both panels. There is no implicit matching of cell barcodes.
+
+Set `scale="cpm"` in both calls to divide each library's shared-gene counts by their sum and multiply by one million before applying the natural log1p transform. Both libraries need positive shared-gene totals. The table keeps the raw counts and adds `cpm_a` and `cpm_b`. The two plots use the same set of genes positive in at least one library. The solid line is the mean log difference and the dashed lines are the mean ± 1.96 sample standard deviations. These are descriptive limits. CPM adjusts the total mass on the shared panel. It cannot equalise cell composition, detection probability or sequencing saturation.
+
+### Plotting references
+
+The optional spatial map uses [Scanpy](https://doi.org/10.1186/s13059-017-1382-0) (Wolf, Angerer and Theis, 2018), specifically `sc.pl.embedding` with an observation-only AnnData. QC violins use [Seaborn](https://doi.org/10.21105/joss.03021) (Waskom, 2021). Each plot returns a Matplotlib figure. The calculation and filtering functions do not import a plotting library.
 
 ## Later modules
 

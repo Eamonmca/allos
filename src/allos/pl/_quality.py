@@ -13,7 +13,19 @@ from .. import _qc
 from .._usage import _select
 from ..io._core import _membership
 from ._distributions import OBS as METRICS
-from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, clean_axis, contrast, group_colors
+from ._style import (
+    BLUE,
+    INK,
+    MUTED,
+    OTHER,
+    QC_STYLE,
+    TEAL,
+    clean_axis,
+    contrast,
+    group_colors,
+    heading,
+    observation_unit,
+)
 
 
 def _quantiles(values):
@@ -39,7 +51,7 @@ def _composition(kind, matrix, biotypes=None):
     if kind == "isoforms":
         names = ["1", "2–3", "4–5", "≥6"]
         bins = np.searchsorted([1, 3, 5], matrix.data)
-        colors = ISOFORM_COLORS[:4]
+        colors = ["#afcfdc", "#639db7", BLUE, "#123e61"]
     else:
         # Rank named types over observed transcript–group pairs, not molecules.
         detected = np.bincount(matrix.indices, minlength=matrix.shape[1])
@@ -52,9 +64,8 @@ def _composition(kind, matrix, biotypes=None):
         if len(ranked) > 5:
             names.append("Other")
         names.extend(k for k in special if k in keys[freq > 0])
-        colors = [
-            special.get(k, ISOFORM_COLORS[i % len(ISOFORM_COLORS)]) for i, k in enumerate(names)
-        ]
+        palette = (BLUE, TEAL, "#7268ae", "#ce8c37", "#a75278", "#679da4")
+        colors = [special.get(k, palette[i % len(palette)]) for i, k in enumerate(names)]
         lookup = {name: i for i, name in enumerate(names)}
         mapping = np.array([lookup.get(t, 5) for t in keys], dtype=np.intp)
         bins = mapping[idx[matrix.indices]]
@@ -124,8 +135,8 @@ def _global_bars(kind, names, colors, counts, figsize):
     """Report feature numbers and their shares without inventing a grouping label."""
     total = int(counts.sum())
     isoforms = kind == "isoforms"
-    default = (5.6, 3.2) if isoforms else (6.4, max(2.15, 0.48 * len(names) + 0.85))
-    with mpl.rc_context(STYLE):
+    default = (6.6, 3.3) if isoforms else (6.6, max(2.65, 0.48 * len(names) + 0.85))
+    with mpl.rc_context(QC_STYLE):
         fig, ax = plt.subplots(figsize=figsize or default, layout="constrained")
         if not total:
             ax.set_axis_off()
@@ -133,17 +144,22 @@ def _global_bars(kind, names, colors, counts, figsize):
             return fig
         clean_axis(ax, grid="y" if isoforms else "x")
         unit = "genes" if isoforms else "transcripts"
-        ax.set_title(f"{total:,} detected {unit}", loc="left", fontsize=9, pad=10, color=MUTED)
         if isoforms:
-            ax.bar(names, counts, width=0.68, color=colors)
+            statistic = f"{100 * (1 - counts[0] / total):.1f}% with ≥2 isoforms"
+        else:
+            missing = counts[names.index("No model")] if "No model" in names else 0
+            statistic = f"{100 * (1 - missing / total):.1f}% with a model"
+        heading(ax, f"{total:,} detected {unit}", statistic)
+        if isoforms:
+            ax.bar(names, counts, width=0.61, color=colors)
             ax.set(
                 xlabel="Detected isoforms per gene", ylabel="Genes", ylim=(0, counts.max() * 1.28)
             )
             ticks = ax.yaxis
         else:
-            ax.barh(names, counts, height=0.62, color=colors)
+            ax.barh(names, counts, height=0.55, color=colors)
             ax.invert_yaxis()
-            ax.set(xlabel="Transcripts", xlim=(0, counts.max() * 1.38))
+            ax.set(xlabel="Transcripts", xlim=(0, counts.max() * 1.45))
             ticks = ax.xaxis
         ticks.set_major_locator(MaxNLocator(nbins=5, integer=True))
         ticks.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
@@ -151,7 +167,7 @@ def _global_bars(kind, names, colors, counts, figsize):
             pct = f"{100 * count / total:.1f}%"
             if isoforms:
                 ax.annotate(
-                    f"{count:,}\n{pct}",
+                    f"{count:,}  ({pct})",
                     (i, count),
                     xytext=(0, 5),
                     textcoords="offset points",
@@ -160,7 +176,7 @@ def _global_bars(kind, names, colors, counts, figsize):
                 )
             else:
                 ax.annotate(
-                    f"{count:,}   ·   {pct}",
+                    f"{count:,}  ({pct})",
                     (count, i),
                     xytext=(6, 0),
                     textcoords="offset points",
@@ -175,7 +191,7 @@ def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_co
     panels = {}
     if kind == "metrics":
         labels, sizes, panels = _summaries(adata, layer, groupby, groups, metrics)
-        unit = "Cells / spots"
+        unit = observation_unit(adata)
     elif kind == "isoforms":
         _, labels, matrix = _qc.isoforms_per_gene(adata, groupby, groups, min_counts, layer)
         unit, title = "Genes", "Detected isoforms per gene"
@@ -230,7 +246,7 @@ def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_co
     h = height - top - bottom
     if span < 1.12 or h < (0.18 + 0.14 * extra_lines) * rows:
         raise ValueError("Increase figsize to leave room for the QC panels.")
-    with mpl.rc_context(STYLE):
+    with mpl.rc_context(QC_STYLE):
         fig = plt.figure(figsize=(width, height), layout="none")
         key = fig.add_axes([0, bottom / height, 1, h / height])
         key.set_axis_off()
@@ -242,7 +258,15 @@ def render(kind, adata, groupby, groups, layer, figsize, *, metrics=None, min_co
             x=0.16 / width,
             pad=10,
         )
-        key.set_title(unit, loc="right", x=(left - 0.18) / width, fontsize=8, color=MUTED, pad=10)
+        key.set_title(
+            unit,
+            loc="right",
+            x=(left - 0.18) / width,
+            fontsize=8,
+            color=MUTED,
+            pad=10,
+            fontweight="normal",
+        )
         for i, (name, number, color) in enumerate(zip(text, sizes, colors, strict=True)):
             key.barh(i, 0.05, height=0.64, left=0.055, color=color)
             key.text(0.16, i, name, va="center", fontsize=8.5)
