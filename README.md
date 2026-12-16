@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -79,6 +79,17 @@ print(clta.transcript_lengths_table())
 ```
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
+
+## Plot isoforms
+
+Install Matplotlib support with `python -m pip install ".[plot]"`. The [draft plotting tutorial](docs/tutorials/05_isoform_plots.ipynb) uses the saved models above.
+
+```python
+fig = al.pl.isoform_heatmap(restored, gene="Clta", groupby="region")
+fig.savefig("Clta.svg", bbox_inches="tight")
+```
+
+Use the same arguments with `al.pl.isoform_dotplot`, `al.pl.isoform_stacked_bar` and `al.pl.isoform_violin`. For samples in `adata.obs["sample"]`, add `replicate="sample"` to `al.pl.isoform_replicates`. Each plot returns a Matplotlib figure. The [plotting notes](docs/migration.md#4-basic-isoform-plots) explain the two-transcript default and how counts are pooled.
 
 ## Spatial isoform counts
 

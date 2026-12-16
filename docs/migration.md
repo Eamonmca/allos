@@ -67,7 +67,25 @@ All readers support gzip. During future module ports, functions requiring counts
 - The standalone reference can supply `gene_symbols=td.gene_symbols` to count readers. A GTF with missing names still needs a source of symbols for those transcripts.
 - Sequence queries use the optional `fasta` extra. Pass `reference_fasta=` when loading a GTF or retrieving the models. The FASTA is opened only for sequence queries and may need a local index.
 - `al.io.from_anndata` imports counts and preserves aligned Allos models. It omits legacy live registrations with a warning. Reattach the GTF explicitly. Use native AnnData I/O for a complete analysis.
-- Pigeon classification, splicing-event analysis and plotting remain in the legacy implementation. When porting, use the public model queries and count layer.
+- Pigeon classification and splicing-event analysis remain in the legacy implementation.
+
+## 4. Basic isoform plots
+
+**Draft for review.** The [plotting tutorial](tutorials/05_isoform_plots.ipynb) uses the bundled spatial section and a separate example with simulated replicates. The only extra dependency for plotting is Matplotlib (`.[plot]`). Each function returns a figure.
+
+| Function in `al.pl` | What it shows |
+| --- | --- |
+| `isoform_heatmap` | Pooled usage (PSI). Use `add_gex_band=True` only with full libraries. The strip averages gene counts per 10,000 within each group, excluding empty libraries. |
+| `isoform_dotplot` | Colour shows pooled PSI. Area shows the percentage of all observations with individual PSI above `psi_threshold` (default 0.05). Observations with zero gene counts stay in the denominator. |
+| `isoform_replicates` | One PSI per group and `replicate` label. Missing labels and combinations without gene counts yield no points. No statistical test is performed. |
+| `isoform_stacked_bar` | Pooled PSI, with any remaining measured isoforms combined as Other. |
+| `isoform_violin` | Per-observation counts including zeros, displayed on a log1p scale. The horizontal mark shows the arithmetic mean. A point denotes a constant value. |
+
+Use `gene="Clta"` and `groupby="region"` to group by `obs["region"]`. Set `groups=` to choose their order or subset. The plots read `layers["counts"]` by default. Use `layer=` for another raw count layer.
+
+PSI divides the sum of transcript counts by the sum of **all measured transcript counts for that gene** within the group. Unassigned reads are excluded. Zero gene counts give undefined PSI. With more than two isoforms, the default shows the two highest mean PSI values across covered groups, weighting groups equally. Use `top_n=None` for all or `transcripts=[...]` for exact IDs in your preferred order.
+
+Models come from the attached GTF or `transcript_data=td`. Unmatched transcripts retain their counts and appear as IDs. Thin regions show exonic sequence outside the annotated CDS. Introns are compressed on a shared scale. Labels use 1-based inclusive genomic coordinates.
 
 ## Later modules
 
@@ -75,11 +93,11 @@ The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 4. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
-| 5. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
-| 6. Usage and switching | `quant_plots`, `switch_search`, `diu_events` | How should `get` and `tl` expose estimates and preserve the distinction between pooled and replicate-aware tests? |
-| 7. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 8. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 9. Plotting | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 5. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
+| 6. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
+| 7. Usage and switching | `quant_plots`, `switch_search`, `diu_events` | How should `get` and `tl` expose estimates and preserve the distinction between pooled and replicate-aware tests? |
+| 8. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
+| 9. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 10. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.
