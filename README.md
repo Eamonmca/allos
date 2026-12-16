@@ -34,6 +34,16 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions. The spatial file retains its original `geneId` and `transcriptId` columns, with gene symbols in `geneId`.
 
+## Spatial isoform counts
+
+```python
+section = al.datasets.mouse_spatial(full_section=True)
+print(section.shape)  # (2560, 50)
+print(section.X.sum())  # 80679
+```
+
+The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. Install the plotting dependencies with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.
+
 ## Development
 
 Edit [src/allos](src/allos) and keep examples in [docs/tutorials](docs/tutorials). Each tutorial imports the installed package. The [migration guide](docs/migration.md) tracks which modules have moved and what to review next.

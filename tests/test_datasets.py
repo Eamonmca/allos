@@ -74,3 +74,60 @@ def test_loaders_isolate_mutable_data():
     del cells["sample"]
     _, fresh_cells = al.datasets.mouse_bam()
     assert "sample" in fresh_cells
+
+
+def test_full_section_matches_public_counts_and_coordinates():
+    adata = al.datasets.mouse_spatial(full_section=True)
+    assert adata.shape == (2560, 50)
+    assert adata.obs_names.is_unique and adata.var_names.is_unique
+    assert adata.var_names.tolist() == adata.var["transcriptId"].tolist()
+    assert adata.var_names.str.fullmatch(r"ENSMUST\d+\.\d+").all()
+    assert sparse.isspmatrix_csr(adata.X)
+    assert np.issubdtype(adata.X.dtype, np.integer)
+    assert adata.X.min() == 0 and adata.X.nnz == 21351
+    assert (adata.X.sum(axis=1) == 0).sum() == 9
+    totals = pd.Series(np.asarray(adata.X.sum(axis=0)).ravel(), index=adata.var_names)
+    assert totals.groupby(adata.var["geneId"], observed=True).sum().to_dict() == {
+        "Bin1": 795,
+        "Clta": 7900,
+        "Gnas": 23096,
+        "Mbp": 28528,
+        "Myl6": 9719,
+        "Pkm": 2812,
+        "Snap25": 7829,
+    }
+    assert adata.X.sum() == 80679
+    unassigned = adata.obsm["unassigned"]
+    assert unassigned.index.equals(adata.obs_names)
+    assert unassigned.shape == (2560, 7) and unassigned.to_numpy().sum() == 114850
+    assert unassigned["Myl6"].sum() == 2071
+    assert adata.obs_names[0] == "CCGAACCTTCCCGGCC"
+    assert tuple(adata.obsm["spatial"][0]) == (9761, 10535)
+    assert len(np.unique(adata.obsm["spatial"], axis=0)) == 2560
+    assert "region" not in adata.obs
+
+
+def test_full_section_recovers_every_spot_in_the_small_example():
+    small = al.datasets.mouse_spatial()
+    full = al.datasets.mouse_spatial(full_section=True)
+    keys = ["array_row", "array_col"]
+    spots = full.obs.reset_index().set_index(keys)["barcode"]
+    assert spots.index.is_unique
+    barcodes = spots.loc[pd.MultiIndex.from_frame(small.obs[keys])].to_list()
+    subset = full[barcodes, small.var_names]
+    np.testing.assert_array_equal(subset.obsm["spatial"], small.obsm["spatial"])
+    np.testing.assert_array_equal(subset.X.toarray(), small.X.toarray())
+    np.testing.assert_array_equal(subset.var["geneId"], small.var["geneId"])
+
+
+def test_full_section_h5ad_round_trip(tmp_path):
+    original = al.datasets.mouse_spatial(full_section=True)
+    path = tmp_path / "cbs1.h5ad"
+    original.write_h5ad(path)
+    copy = ad.read_h5ad(path)
+    assert copy.obs_names.equals(original.obs_names)
+    assert copy.var_names.equals(original.var_names)
+    assert (copy.X != original.X).nnz == 0
+    assert copy.uns == original.uns
+    np.testing.assert_array_equal(copy.obsm["spatial"], original.obsm["spatial"])
+    pd.testing.assert_frame_equal(copy.obsm["unassigned"], original.obsm["unassigned"])

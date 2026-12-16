@@ -61,6 +61,8 @@ _site/
 !src/allos/resources/mouse/spatial.h5ad
 !src/allos/resources/mouse/models.gtf
 !src/allos/resources/mouse/five_genes.tsv.gz
+!src/allos/resources/mouse/cbs1/CBS1_isomatrix.txt.gz
+!src/allos/resources/mouse/cbs1/tissue_positions_list.csv.gz
 !src/allos/resources/protein_examples/models.gtf
 /pooled.bw
 /tracks-normalized/

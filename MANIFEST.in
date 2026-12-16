@@ -1,3 +1,7 @@
 include docs/tutorials/*.ipynb
 include tests/*.py
 prune legacy
+include docs/counts.md docs/migration.md
+include scripts/prepare_cbs1.py scripts/prepare_wf.py
+include tests/data/isoquant/LICENSE tests/data/isoquant/isoquant.transcript_model_counts.tsv
+include tests/data/flames/transcript_count.csv.gz

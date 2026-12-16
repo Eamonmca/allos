@@ -15,11 +15,12 @@ keywords = ["anndata", "single-cell", "spatial", "long-read", "isoforms"]
 dependencies = [
     "anndata>=0.11",
     "pandas>=2.1",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "pysam>=0.22", "numpy", "scipy", "ipython>=8", "nbformat>=5.10"]
-tutorials = ["ipykernel>=6"]
+test = ["pytest>=8", "pysam>=0.22", "numpy", "ipython>=8", "nbformat>=5.10", "matplotlib>=3.8"]
+tutorials = ["ipykernel>=6", "matplotlib>=3.8"]
 dev = ["build>=1.2", "ruff>=0.9"]
 
 [project.urls]
@@ -40,6 +41,8 @@ allos = [
     "resources/mouse/reads.bam",
     "resources/mouse/reads.bam.bai",
     "resources/mouse/spatial.h5ad",
+    "resources/mouse/cbs1/CBS1_isomatrix.txt.gz",
+    "resources/mouse/cbs1/tissue_positions_list.csv.gz",
 ]
 
 [tool.pytest.ini_options]

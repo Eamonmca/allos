@@ -1,0 +1,42 @@
+# Count data for Allos
+
+## A complete mouse brain section for seven genes
+
+Run `al.datasets.mouse_spatial(full_section=True)` for the [spatial tutorial](tutorials/02_spatial_counts.ipynb). The two compressed inputs total 82,504 bytes. Keeping the full spot grid lets us draw each measured position without interpolation.
+
+The CBS1 section is from [Lebrigand et al. (2023), *The spatial landscape of gene expression isoforms in tissue sections*](https://doi.org/10.1093/nar/gkad169), [GSE153859](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE153859). The Nanopore measurements supply the isoform counts. The paired Visium file supplies positions only.
+
+| Source | Subset |
+| --- | --- |
+| [GSM4656183, Nanopore](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656183/suppl/GSM4656183_CBS1-SiT.tar.gz) | All 57 rows of `CBS1_isomatrix.txt` for *Myl6*, *Clta*, *Snap25*, *Bin1*, *Gnas*, *Mbp* and *Pkm*. All 2,560 columns of spot counts remain in the original order. |
+| [GSM4656180, Visium](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656180/suppl/GSM4656180_CBS1-illumina.tar.gz) | The 2,560 in-tissue rows of `tissue_positions_list.csv`. The loader removes the Visium barcode suffix `-1` for matching and places full-resolution pixel coordinates in x, y order. |
+
+The sparse matrix holds 80,679 counts assigned to 50 distinct transcripts. A separate table in `.obsm["unassigned"]` retains 114,850 counts from the seven `undef` rows, one column per gene. Nine spots have no assigned counts for this panel. Keep them to preserve the measured grid. A panel total measures only the selected genes and cannot substitute for whole-library depth.
+
+The original 120-spot example retains its region labels. Tests match it to CBS1 by array row and column, then check every pixel coordinate and all 2,280 counts in the shared panel. The source position table has no region labels. The bundled GTF covers the original 19 transcripts and selected *Myl6* and *Pkm* models. It is incomplete for the expanded panel.
+
+To reproduce the files, put the two linked archives in a local directory outside version control and run the following command from a checkout. The [preparation script](../scripts/prepare_cbs1.py) checks both SHA-256 digests and streams the required members. The archives and histology images stay out of Git.
+
+```bash
+python scripts/prepare_cbs1.py /path/to/archives /tmp/cbs1
+```
+
+## Input examples for the proposed readers
+
+Use each pipeline's own totals as the reference. The same source counts encoded in two layouts should agree exactly. Independent quantifiers may assign molecules differently. The [reader design](migration.md#2-count-input) is still under review.
+
+| Priority | Source and reference checks |
+| --- | --- |
+| SiCeLoRe | The CBS1 table has three feature columns including `nbExons`. The [E18 five-gene file](../legacy/allos/resources/mouse/five_genes.tsv.gz) has two. The latter matches [GSM3748087](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3748087) and contains 190 cells, 31 transcripts and 5,551 counts. |
+| IsoQuant | [Six-model example](../tests/data/isoquant/isoquant.transcript_model_counts.tsv) from the [IsoRefiner simulated chr22 test](https://github.com/rkajitani/IsoRefiner/tree/3a6e242d88d0827755e4be023fa3f5a988d32455/test/isoquant/isoquant_out/isoquant), IsoQuant 3.3.1, [MIT notice](../tests/data/isoquant/LICENSE). Preserve the two novel models. The six counts sum to 399. Keep the three summary rows, including four ambiguous reads, out of the transcript matrix. This is one sample. A grouped cell-level example would test a second layout. |
+| wf-single-cell | The [ONT Jurkat 2_1 example](https://epi2me.nanoporetech.com/sc-gemx-2025.02/) uses a raw transcript MEX. In this example the first feature column contains placeholders and the second contains transcript IDs. Do not infer the feature type from the generic third column. See the local check below. |
+| FLAMES | The [test subset](../tests/data/flames/transcript_count.csv.gz) comes from [GSM4681740](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM4681740), FLAMES 0.1.0, [transcript counts](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4681nnn/GSM4681740/suppl/GSM4681740_transcript_count.csv.gz). Keep the first ten genes in input order with exactly three transcripts spanning ENST and ENSG-based novel IDs. Keep the 20 cells with the greatest totals across those rows, breaking ties by input order. Restore input order on both axes. The subset contains 839 counts, including six all-zero rows. |
+| bambu | The [SG-NEx A549 example](https://github.com/GoekeLab/bambu/blob/1a47ced261ee51bdd15cbb24484af14137d979d6/inst/extdata/seOutput_SGNex_A549_directRNA_replicate5_run1_chr9_1_1000000.rds) has 105 transcripts and one bulk sample. Its counts assay includes nine fractional estimates. Preserve the values in any future estimated-count mode. The raw integer path must never round them. [Data terms](https://registry.opendata.aws/sgnex/). |
+
+### Optional wf-single-cell check
+
+The ONT and SG-NEx examples are external, with separate CC BY-NC 4.0 terms. No downloads run during tests. For the [ONT data](https://registry.opendata.aws/ont-open-data/), download `matrix.mtx.gz`, `features.tsv.gz` and `barcodes.tsv.gz` from the directory given by `SOURCE` in [prepare_wf.py](../scripts/prepare_wf.py). This is the v2.4.1 raw transcript matrix, with 49,594 features and 1,272 barcodes. Run the command below to check the files and crop the first 32 transcripts and 24 cells. Expect 188 entries and 563 total counts.
+
+```bash
+python scripts/prepare_wf.py /path/to/jurkat /tmp/jurkat_tiny
+```

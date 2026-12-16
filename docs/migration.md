@@ -8,24 +8,36 @@ The [original nbdev implementation](../legacy) is a snapshot of [main at 8676711
 
 The larger E18 mouse brain example downloads two SiCeLoRe matrices. Its loader depends on the decisions below and remains in the original implementation for now.
 
-## 2. SiCeLoRe input
+## 2. Count input
 
-**Proposal for review.** Start with one count matrix. A separate step will handle multiple libraries and recover the full E18 walkthrough.
+**Proposal for review.** Start with a generic matrix so a new quantifier needs no dedicated Allos reader. Handle the three priority file layouts with small adapters. Each adapter should call the same checks. See the [example inputs and expected counts](counts.md).
 
 ```python
 import allos as al
 
+# Proposed calls, one per input type
+adata = al.io.from_counts(counts, obs=cells, var=transcripts)
 adata = al.io.read_sicelore("sample.tsv.gz", sample="s190")
+adata = al.io.read_isoquant("sample.transcript_counts.tsv", sample="sample1")
+adata = al.io.read_wf_single_cell("sample.transcript_raw_feature_bc_matrix/")
+```
+
+For a long count table with a single record per cell and transcript, a user can build a small matrix in pandas. Only fill absent pairs with zero when the source explicitly omits zero counts. For large inputs, supply a sparse matrix with labelled metadata instead.
+
+```python
+assert table["count"].notna().all()
+counts = table.pivot(index="cell", columns="transcript_id", values="count").fillna(0)
 ```
 
 | Decision | Proposed behaviour |
 | --- | --- |
-| Feature identity | Preserve versioned transcript IDs as `.var_names` when reading a single file. Detect duplicate IDs before combining libraries. |
-| Gene mapping | Distinguish gene identifiers from gene symbols. The E18 input column called `geneId` contains symbols. Preserve the source field until we agree on the mapping. |
-| Cell identity | Keep the original barcode and sample in separate `.obs` columns. Resolve repeated barcodes by sample when combining files. |
-| Counts | Return sparse raw counts by default. Check for negative, nonfinite or nonnumeric counts and test the policy for undefined transcripts. |
+| Counts | Place unnormalised transcript counts in sparse `.X`. Require finite, nonnegative, whole values by default. Accept values such as 3.0. Reject fractional estimates with a clear error pending an explicit policy. Never round. TPM, CPM and log expression are outside this input contract. A numeric check alone cannot prove provenance. |
+| Axes | Rows represent cells, spots or samples. Columns represent transcripts. Use labelled DataFrame axes to align metadata and require exact label sets. For an unlabelled array or sparse matrix, require indexed `obs` and `var` in matrix order. Never guess orientation. |
+| Transcripts | Preserve unique versioned or novel transcript IDs in `.var_names`. Keep gene identifiers separate from symbols. A missing gene map should block operations that require it, while still allowing import. Preserve unassigned counts separately. |
+| Samples | Keep barcodes intact. A supplied `sample` populates `.obs["sample"]` without overwriting conflicting metadata. Distinguish biological replicates from libraries. Resolve barcode collisions at concatenation. |
+| Existing AnnData | Inspect `.X`, `.layers` and `.raw.X` independently. Use the feature table associated with the chosen matrix. Require an explicit source when more than one count matrix is plausible. |
 
-Compare the reader with the original on the bundled five-gene matrix and on the two E18 libraries. Check exact counts, cell labels, feature order, compressed input and an H5AD round trip. Keep test runs independent of remote downloads.
+Test labels, shape, zeros, duplicate IDs, malformed counts, sparse orientation, compressed input and H5AD round trips. Start with the small SiCeLoRe examples, the ungrouped IsoQuant file and ONT MEX. Check grouped IsoQuant separately. Add FLAMES and bambu adapters as needed.
 
 ## Later modules
 
