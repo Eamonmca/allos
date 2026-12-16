@@ -6,10 +6,7 @@ from matplotlib.patches import Rectangle
 
 from .. import get
 from ..transcript_data import MODELS, TranscriptData
-
-INK = "#26313c"
-MUTED = "#64707a"
-ISOFORM_COLORS = ("#0072b2", "#e69f00", "#009e73", "#b45c91", "#56b4e9", "#d55e00", "#7268ae")
+from ._style import INK, MUTED
 
 
 def models_for(adata, data, gene, transcript_data):

@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, check count quality, plot isoform usage and provide offline mouse datasets. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -83,6 +83,16 @@ print(clta.transcript_lengths_table())
 ```
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
+
+## Check count quality
+
+```python
+obs_qc, tx_qc = al.pp.calculate_qc_metrics(restored)
+by_region = al.get.isoforms_per_gene(restored, groupby="region")
+fig = al.pl.qc_metrics(restored, groupby="region")
+```
+
+These calls read the raw counts and leave the input unchanged. The tables and plots describe the features in your matrix. Use the full count matrix for library QC. Try `al.pl.isoforms_per_gene` with the same arguments. With an attached GTF, you can also use `al.pl.transcript_lengths` and `al.pl.transcript_biotypes`. See [how QC is calculated](docs/migration.md#7-quality-control).
 
 ## Sum transcript counts by gene
 

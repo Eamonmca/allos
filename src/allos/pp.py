@@ -1,10 +1,12 @@
-"""Associate transcript reference data with measured features."""
+"""Annotate transcript structures and calculate count diagnostics."""
 
 from pathlib import Path
 from warnings import warn
 
+import pandas as pd
 from anndata import AnnData
 
+from . import _qc
 from .transcript_data import COORDINATES, MODELS, SCHEMA, TranscriptData
 
 
@@ -77,3 +79,52 @@ def annotate_transcripts(
     if legacy:
         for key in ("transcript_data", "_transcript_gtf", "_transcript_fasta"):
             adata.uns.pop(key, None)
+
+
+def calculate_qc_metrics(
+    adata: AnnData, *, layer: str = "counts", inplace: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    """Summarise transcript counts per observation and per transcript.
+
+    Parameters
+    ----------
+    adata
+        Transcript-level AnnData. Each transcript needs a gene symbol.
+    layer
+        Named raw count layer. Only counts assigned to transcripts contribute
+        to detection and gene totals. Counts in X are never used.
+    inplace
+        By default return two DataFrames without changing adata. Set True to
+        write columns to obs and var with an allos_ prefix and return None.
+        Repeating this call updates the Allos QC columns.
+
+    Returns
+    -------
+    tuple of pandas.DataFrame or None
+        Observation metrics include total_counts, n_transcripts_by_counts,
+        n_genes_by_counts and n_genes_multi_isoform (at least two detected
+        transcripts). Gene-labelled unassigned counts add unassigned_counts
+        and pct_counts_assigned, which is undefined for an empty observation.
+
+        Transcript metrics include total_counts, n_cells_by_counts (cells or
+        spots) and mean_counts across all observations including zeros. An
+        attached GTF adds transcript_length in spliced bases and
+        transcript_biotype. Unmatched transcripts have missing length and
+        biotype "No model".
+    """
+    if not isinstance(inplace, bool):
+        raise TypeError("inplace must be True or False.")
+    if inplace and adata.is_view:
+        raise ValueError("Use .copy() before writing QC metrics to an AnnData view.")
+    obs, var = _qc.metrics(adata, layer)
+    if not inplace:
+        return obs, var
+    for target, metrics, optional in (
+        (adata.obs, obs, ("unassigned_counts", "pct_counts_assigned")),
+        (adata.var, var, ("transcript_length", "transcript_biotype")),
+    ):
+        for key in optional:
+            if key not in metrics and f"allos_{key}" in target:
+                del target[f"allos_{key}"]
+        for key in metrics:
+            target[f"allos_{key}"] = metrics[key]

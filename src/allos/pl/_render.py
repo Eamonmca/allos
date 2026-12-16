@@ -9,23 +9,8 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from ._tracks import INK, ISOFORM_COLORS, MUTED, draw_tracks, models_for
-
-GROUP_COLORS = (
-    "#68b897",
-    "#298574",
-    "#975995",
-    "#68b9df",
-    "#2776b1",
-    "#f4bd63",
-    "#df752f",
-    "#c46b87",
-)
-OTHER = "#c2cbd1"
-
-
-def _contrast(rgba):
-    return "white" if np.dot(rgba[:3], [0.299, 0.587, 0.114]) < 0.54 else "#17171b"
+from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, contrast, group_colors
+from ._tracks import draw_tracks, models_for
 
 
 def _legend(ax, handles, *, title=None, large=False):
@@ -124,7 +109,7 @@ def _pooled(
         if not np.isfinite(value):
             ax.text(j, i, "NA", ha="center", va="center", color=MUTED, fontsize=8)
         elif sizes is None and show_percentages:
-            ax.text(j, i, f"{value:.0%}", ha="center", va="center", color=_contrast(palette(value)))
+            ax.text(j, i, f"{value:.0%}", ha="center", va="center", color=contrast(palette(value)))
     if gex is not None:
         strip = ax.inset_axes([0, 1, 1, 0.09 / height])
         strip.set_axis_off()
@@ -155,7 +140,7 @@ def _stacked(ax, data, colors, show_percentages):
                     j,
                     bottom[j] + values[j] / 2,
                     f"{values[j]:.0%}",
-                    color=_contrast(mpl.colors.to_rgb(color)),
+                    color=contrast(mpl.colors.to_rgb(color)),
                     ha="center",
                     va="center",
                     fontsize=8,
@@ -236,12 +221,7 @@ def _rows(ax, data, colors, *, donors=None, replicate=None):
 def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options):
     models = models_for(adata, data, gene, transcript_data)
     colors = list(islice(cycle(ISOFORM_COLORS), len(data.ids)))
-    palette = adata.uns.get(f"{groupby}_colors")
-    categories = getattr(adata.obs[groupby].dtype, "categories", None)
-    if palette is not None and categories is not None and len(palette) == len(categories):
-        group_colors = [palette[categories.get_loc(name)] for name in data.groups]
-    else:
-        group_colors = list(islice(cycle(GROUP_COLORS), len(data.groups)))
+    colors_by_group = group_colors(adata, groupby, data.groups)
     labels = [
         "\n".join(
             fill(s, 10, break_long_words=False, break_on_hyphens=False) for s in str(g).split("\n")
@@ -266,18 +246,7 @@ def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options
         factor = (w - right) / (left + width)
         width, left = width * factor, left * factor
         height = h - bottom - top
-    with mpl.rc_context(
-        {
-            "font.size": 9,
-            "axes.labelsize": 9,
-            "axes.labelpad": 6,
-            "text.color": INK,
-            "axes.labelcolor": INK,
-            "ytick.color": INK,
-            "xtick.color": INK,
-            "axes.titlecolor": INK,
-        }
-    ):
+    with mpl.rc_context(STYLE):
         fig = plt.figure(figsize=(w, h), layout="none")
         tracks = fig.add_axes([0.16 / w, bottom / h, (left - 0.55) / w, height / h])
         draw_tracks(tracks, gene, data.ids, models, colors)
@@ -296,7 +265,9 @@ def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options
         strip = ax.inset_axes([0, -0.085 / height, 1, 0.055 / height])
         strip.set_axis_off()
         strip.set(xlim=(0, len(labels)), ylim=(0, 1))
-        strip.bar(np.arange(len(labels)), 1, width=1, align="edge", color=group_colors, linewidth=0)
+        strip.bar(
+            np.arange(len(labels)), 1, width=1, align="edge", color=colors_by_group, linewidth=0
+        )
         scale = ax.inset_axes([1, 0, (right - 0.14) / width, 1])
         scale.set_axis_off()
         if kind in {"heatmap", "dotplot"}:
@@ -313,5 +284,5 @@ def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options
             if kind == "stacked_bar":
                 _stacked(ax, data, colors, **options)
             else:
-                _rows(ax, data, group_colors, **options)
+                _rows(ax, data, colors_by_group, **options)
     return fig

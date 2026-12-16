@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ._genes import count_layer, gene_mask
+from ._genes import count_layer, gene_mask, row_totals
 from .io._core import _check_counts, _membership
 
 
@@ -60,7 +60,7 @@ class Usage:
         if matrix.shape[1] == len(self.measured):
             raise ValueError("The expression band requires full-library counts.")
         _check_counts(matrix)
-        library = np.asarray(matrix.sum(axis=1, dtype=float)).ravel()
+        library = row_totals(matrix)
         keep = (library > 0) & (self.codes >= 0)
         values = 1e4 * self.totals[keep] / library[keep]
         sums = _pool(values[:, None], np.ones(len(values)), self.codes[keep], len(self.groups))
@@ -151,7 +151,7 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
     mask = gene_mask(adata, gene)
     ids = adata.var_names[mask]
     counts = count_layer(adata, layer, mask)
-    totals = np.asarray(counts.sum(axis=1)).ravel()
+    totals = row_totals(counts)
     if groupby is None:
         pooled, gene_counts = counts, totals
     else:

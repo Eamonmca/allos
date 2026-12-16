@@ -118,17 +118,41 @@ The second call requires gene-labelled counts in `obsm["unassigned"]`. Allos ali
 
 The result copies `obs`, observation embeddings, spatial coordinates and `uns["spatial"]` when available. `uns["allos"]` records the feature type, source layer and unassigned count choice. Transcript models, the separate unassigned table and transcript-specific analysis results stay on the original object. Save the gene object with `gdata.write_h5ad("genes.h5ad")`.
 
+## 7. Quality control
+
+**Draft for review.** Start with `obs_qc, tx_qc = al.pp.calculate_qc_metrics(adata)`. These two tables follow the original cell or spot and transcript indices. The default source is `layers["counts"]`. Use `layer="umi"` for a different raw count layer. QC uses the same gene assignments and transcript counts as gene totals and usage. It leaves all observations and features in place.
+
+| Table | Columns | Meaning |
+| --- | --- | --- |
+| Observations | `total_counts`, `n_transcripts_by_counts`, `n_genes_by_counts` | Assigned counts, distinct detected transcript IDs and distinct detected genes per cell or spot |
+| Observations | `n_genes_multi_isoform` | Genes with at least two detected transcripts in the same observation |
+| Observations with gene-labelled unassigned counts | `unassigned_counts`, `pct_counts_assigned` | Counts assigned only to genes in this matrix and 100 × assigned / (assigned + unassigned). Empty observations have an undefined percentage (`NaN`). |
+| Transcripts | `total_counts`, `n_cells_by_counts`, `mean_counts` | Sum, number of cells or spots with positive counts and mean across all observations including zeros |
+| Transcripts with an attached GTF | `transcript_length`, `transcript_biotype` | Spliced length in bases and annotated biotype. Unmatched IDs have missing length and “No model”. A model without a biotype has “Unknown”. |
+
+Set `inplace=True` to store these columns with the prefix `allos_` in `.obs` and `.var` before writing an H5AD. This preserves existing columns such as `obs["total_counts"]`. Rerun after subsetting or changing counts to refresh the stored summaries. The plots always read the selected count layer.
+
+### Compare groups
+
+The four QC plots return Matplotlib figures. Omit `groupby` to summarise the entire matrix or pass an observation column and optionally `groups` to select and order labels. Colour strips use the same palette as the isoform figures. The [Colab notebook](tutorials/06_colab.ipynb) includes examples.
+
+- `al.pl.qc_metrics(adata, groupby="cell_type")` shows the median, middle 50% and 5th–95th percentiles of per-observation metrics. Use `metrics=["total_counts", "pct_counts_assigned"]` to select columns. Undefined values are omitted from the corresponding intervals.
+- `al.get.isoforms_per_gene(adata, groupby="cell_type")` counts distinct detected transcripts per gene and group. The sparse table keeps zeros. `al.pl.isoforms_per_gene` uses that calculation to show percentages among detected genes.
+- `al.pl.transcript_lengths` shows the spliced lengths in kb of detected transcripts with a matched model, alongside matched and total detected transcript counts. `al.pl.transcript_biotypes` reports percentages among all detected transcripts, including those without a model.
+
+For the three feature summaries, detection means at least `min_counts` assigned counts (default 1) **after pooling within each group**. Each detected transcript contributes once per group. Two different cells expressing different transcripts of the same gene can therefore give two pooled isoforms even when neither cell expresses both. Detection depends on group size and sequencing depth. Use a full matrix for whole-library summaries.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 7. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
-| 8. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
-| 9. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
-| 10. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
-| 11. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
-| 12. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 8. Concatenation and E18 example | `readers_tests` | How should repeated barcodes and differing annotation coverage be handled? |
+| 9. Preprocessing | `preprocessing` | Which operations modify AnnData and which return a new object? |
+| 10. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 11. Junctions and read evidence | `junctions`, `bam_tracks`, `coverage_plots` | Which operations read a locus, and which write a file or store? |
+| 12. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
+| 13. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `coord_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

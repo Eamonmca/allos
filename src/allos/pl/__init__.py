@@ -1,6 +1,6 @@
-"""Isoform plots on AnnData. Matplotlib is loaded only when drawing a figure.
+"""Isoform and quality-control plots on AnnData. Matplotlib is loaded only when drawing a figure.
 
-Each function returns a Matplotlib Figure. Use gene symbols and an obs column
+Each function returns a Matplotlib Figure. For isoform plots use a symbol and an obs column
 for grouping. Pass groups to subset or reorder its labels. By default, show
 two transcripts ranked by mean pooled usage across covered groups. Pass
 top_n=None for all or transcripts for specific IDs in display order. All
@@ -23,7 +23,24 @@ __all__ = [
     "isoform_replicates",
     "isoform_stacked_bar",
     "isoform_violin",
+    "qc_metrics",
+    "isoforms_per_gene",
+    "transcript_lengths",
+    "transcript_biotypes",
 ]
+
+
+def _renderer(*, qc=False):
+    try:
+        if qc:
+            from ._quality import render
+        else:
+            from ._render import render
+    except ModuleNotFoundError as e:
+        if e.name == "matplotlib":
+            raise ImportError("Install plotting support with pip install 'allos[plot]'.") from e
+        raise
+    return render
 
 
 def _plot(
@@ -43,13 +60,7 @@ def _plot(
         raise ValueError("Isoform plots require a groupby column.")
     if kind == "replicates" and options["replicate"] in (None, groupby):
         raise ValueError("replicate requires a distinct groupby column.")
-    try:
-        from ._render import render
-    except ModuleNotFoundError as e:
-        if e.name == "matplotlib":
-            raise ImportError("Install plotting support with pip install 'allos[plot]'.") from e
-        raise
-
+    render = _renderer()
     data = usage(
         adata, gene, groupby, transcripts=transcripts, top_n=top_n, groups=groups, layer=layer
     )
@@ -214,4 +225,56 @@ def isoform_violin(
     """
     return _plot(
         "violin", adata, gene, groupby, transcript_data, transcripts, top_n, groups, layer, figsize
+    )
+
+
+def qc_metrics(
+    adata, groupby=None, *, metrics=None, groups=None, layer="counts", figsize=None
+) -> Figure:
+    """Compare per-cell or per-spot QC using medians and 5th, 25th, 75th and 95th percentiles.
+
+    Use metrics to choose observation columns returned by pp.calculate_qc_metrics,
+    e.g. ["total_counts", "pct_counts_assigned"]. Values are recomputed from
+    the selected layer. Only finite values contribute to a metric's percentiles.
+    """
+    return _renderer(qc=True)("metrics", adata, groupby, groups, layer, figsize, metrics=metrics)
+
+
+def isoforms_per_gene(
+    adata, groupby=None, *, groups=None, min_counts=1, layer="counts", figsize=None
+) -> Figure:
+    """Plot the distribution of detected isoforms among genes with at least one.
+
+    Each transcript needs min_counts pooled counts within a group.
+    See get.isoforms_per_gene for the underlying gene-by-group table.
+    """
+    return _renderer(qc=True)(
+        "isoforms", adata, groupby, groups, layer, figsize, min_counts=min_counts
+    )
+
+
+def transcript_lengths(
+    adata, groupby=None, *, groups=None, min_counts=1, layer="counts", figsize=None
+) -> Figure:
+    """Compare spliced lengths (kb) of detected transcripts with attached GTF models.
+
+    Each exact transcript ID contributes once per group after reaching min_counts.
+    The matched and total counts show coverage of the available annotation.
+    """
+    return _renderer(qc=True)(
+        "lengths", adata, groupby, groups, layer, figsize, min_counts=min_counts
+    )
+
+
+def transcript_biotypes(
+    adata, groupby=None, *, groups=None, min_counts=1, layer="counts", figsize=None
+) -> Figure:
+    """Show GTF biotypes among distinct detected transcripts in each group.
+
+    Retain unmodelled transcripts as "No model". A matched transcript with
+    no biotype is "Unknown". The five most frequent named types are shown
+    individually. Less frequent types are combined as "Other".
+    """
+    return _renderer(qc=True)(
+        "biotypes", adata, groupby, groups, layer, figsize, min_counts=min_counts
     )

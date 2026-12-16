@@ -126,9 +126,22 @@ def gene_mask(adata, gene, *, models=None):
 
 def _integer_counts(counts):
     _check_counts(counts)
-    if counts.sum(dtype=np.float64) >= 2**63:
+    # Sparse sum may coalesce duplicate entries in place before widening the dtype.
+    values = counts.data if sparse.issparse(counts) else counts
+    if values.sum(dtype=np.float64) >= 2**63:
         raise ValueError("Gene counts exceed the supported int64 range.")
+    if sparse.issparse(counts) and not counts.has_canonical_format:
+        counts = counts.astype(np.int64, copy=True)
+        counts.sum_duplicates()
+        return counts
     return counts.astype(np.int64, copy=False)
+
+
+def row_totals(counts):
+    """Sum validated counts without changing sparse entries or overflowing narrow dtypes."""
+    if sparse.issparse(counts) and not counts.has_canonical_format:
+        counts = _integer_counts(counts)
+    return np.asarray(counts.sum(axis=1, dtype=np.int64)).ravel()
 
 
 def count_layer(adata, layer, mask=None):

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-from . import _genes
+from . import _genes, _qc
 from ._usage import usage as _usage
 from .transcript_data import TranscriptData
 
@@ -138,3 +138,25 @@ def gene_counts(
         "include_unassigned": include_unassigned,
     }
     return result
+
+
+def isoforms_per_gene(
+    adata: AnnData,
+    groupby: str | None = None,
+    *,
+    groups=None,
+    min_counts: int = 1,
+    layer: str = "counts",
+) -> pd.DataFrame:
+    """Count distinct detected transcripts per gene in each group.
+
+    Sum raw counts in layer by the obs column groupby, then count each
+    transcript reaching min_counts in the group. Omit groupby to pool all
+    observations into one column named "All". Use groups to select or
+    reorder labels. Unmodelled transcripts count and exact IDs are preserved.
+
+    Returns a sparse pandas DataFrame with the same gene index as gene_counts.
+    Genes without detected transcripts are retained with zero counts.
+    """
+    names, labels, result = _qc.isoforms_per_gene(adata, groupby, groups, min_counts, layer)
+    return pd.DataFrame.sparse.from_spmatrix(result.T, index=names, columns=labels)
