@@ -1,0 +1,46 @@
+{
+  "Myl6": {
+    "records": {
+      "ENSMUST00000218127.1": {
+        "transcript_id": "ENSMUST00000218127.1",
+        "protein_id": "ENSMUSP00000151693.1",
+        "length": 151,
+        "sequence_sha256": "8ba678e4337f266e39dcc2fd00a8f20a57dfe8018da5ca14094a3cdf6e6c9d47",
+        "taxon_id": 10090,
+        "link_cds": true,
+        "raw_features": []
+      },
+      "ENSMUST00000164181.1": {
+        "transcript_id": "ENSMUST00000164181.1",
+        "protein_id": "ENSMUSP00000128803.1",
+        "length": 151,
+        "sequence_sha256": "0f99a39d1b50148f76797a257dcd07da0eaab25f2dbaaace7ca53424792972eb",
+        "taxon_id": 10090,
+        "link_cds": true,
+        "raw_features": []
+      }
+    }
+  },
+  "Pkm": {
+    "records": {
+      "ENSMUST00000163694.3": {
+        "transcript_id": "ENSMUST00000163694.3",
+        "protein_id": "ENSMUSP00000128770.2",
+        "length": 531,
+        "sequence_sha256": "9f79fa833c9a4daf7fb2d2f9fb4976025bc8abf8e477002b9a4c0e438a947715",
+        "taxon_id": 10090,
+        "link_cds": true,
+        "raw_features": []
+      },
+      "ENSMUST00000034834.15": {
+        "transcript_id": "ENSMUST00000034834.15",
+        "protein_id": "ENSMUSP00000034834.9",
+        "length": 531,
+        "sequence_sha256": "ebda248e6578cee194c0233919cd8045a87e49b67e516949d3642b887d184a1e",
+        "taxon_id": 10090,
+        "link_cds": true,
+        "raw_features": []
+      }
+    }
+  }
+}

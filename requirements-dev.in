@@ -1,0 +1,25 @@
+# Install from the repository root with Python 3.11.
+-e .
+pip
+jupyterlab
+pytest
+build
+twine
+leidenalg
+igraph
+# AnnData 0.11 uses Zarr 2 for the junction storage functions.
+zarr>=2.18,<3
+
+# These versions match the notebook exporter and coverage API used by Allos.
+nbdev==3.0.17
+execnb==0.2.2
+fastcore==1.13.6
+ipython==8.39.0
+trackplot==0.5.3
+matplotlib==3.10.9
+
+# Exercise the optional dashboard example in this development environment.
+streamlit>=1.49
+
+# The Streamlit data table needs a PyArrow wheel compatible with NumPy 1.26.
+pyarrow==21.0.0

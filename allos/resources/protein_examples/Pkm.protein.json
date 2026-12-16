@@ -1,0 +1,174 @@
+{
+  "format": "allos.protein_data",
+  "schema_version": 1,
+  "proteins": [
+    {
+      "protein_id": "ENSMUSP00000128770.2",
+      "sequence": "MPKPHSEAGTAFIQTQQLHAAMADTFLEHMCRLDIDSAPITARNTGIICTIGPASRSVEMLKEMIKSGMNVARLNFSHGTHEYHAETIKNVREATESFASDPILYRPVAVALDTKGPEIRTGLIKGSGTAEVELKKGATLKITLDNAYMEKCDENILWLDYKNICKVVEVGSKIYVDDGLISLQVKEKGADFLVTEVENGGSLGSKKGVNLPGAAVDLPAVSEKDIQDLKFGVEQDVDMVFASFIRKAADVHEVRKVLGEKGKNIKIISKIENHEGVRRFDEILEASDGIMVARGDLGIEIPAEKVFLAQKMMIGRCNRAGKPVICATQMLESMIKKPRPTRAEGSDVANAVLDGADCIMLSGETAKGDYPLEAVRMQHLIAREAEAAMFHRLLFEELVRASSHSTDLMEAMAMGSVEASYKCLAAALIVLTESGRSAHQVARYRPRAPIIAVTRNPQTARQAHLYRGIFPVLCKDAVLNAWAEDVDLRVNLAMDVGKARGFFKKGDVVIVLTGWRPGSGFTNTMRVVPVP",
+      "name": "Pkm-202",
+      "gene_name": "Pkm",
+      "taxon_id": 10090,
+      "transcript_ids": [
+        "ENSMUST00000163694.3"
+      ],
+      "transcript_names": {
+        "ENSMUST00000163694.3": "Pkm-202"
+      },
+      "length": 531,
+      "sequence_sha256": "9f79fa833c9a4daf7fb2d2f9fb4976025bc8abf8e477002b9a4c0e438a947715",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000163694.3",
+        "version": "102"
+      },
+      "created_at": "2026-12-16T10:02:15.334137+00:00"
+    },
+    {
+      "protein_id": "ENSMUSP00000034834.9",
+      "sequence": "MPKPHSEAGTAFIQTQQLHAAMADTFLEHMCRLDIDSAPITARNTGIICTIGPASRSVEMLKEMIKSGMNVARLNFSHGTHEYHAETIKNVREATESFASDPILYRPVAVALDTKGPEIRTGLIKGSGTAEVELKKGATLKITLDNAYMEKCDENILWLDYKNICKVVEVGSKIYVDDGLISLQVKEKGADFLVTEVENGGSLGSKKGVNLPGAAVDLPAVSEKDIQDLKFGVEQDVDMVFASFIRKAADVHEVRKVLGEKGKNIKIISKIENHEGVRRFDEILEASDGIMVARGDLGIEIPAEKVFLAQKMMIGRCNRAGKPVICATQMLESMIKKPRPTRAEGSDVANAVLDGADCIMLSGETAKGDYPLEAVRMQHLIAREAEAAIYHLQLFEELRRLAPITSDPTEAAAVGAVEASFKCCSGAIIVLTKSGRSAHQVARYRPRAPIIAVTRNPQTARQAHLYRGIFPVLCKDAVLNAWAEDVDLRVNLAMDVGKARGFFKKGDVVIVLTGWRPGSGFTNTMRVVPVP",
+      "name": "Pkm-201",
+      "gene_name": "Pkm",
+      "taxon_id": 10090,
+      "transcript_ids": [
+        "ENSMUST00000034834.15"
+      ],
+      "transcript_names": {
+        "ENSMUST00000034834.15": "Pkm-201"
+      },
+      "length": 531,
+      "sequence_sha256": "ebda248e6578cee194c0233919cd8045a87e49b67e516949d3642b887d184a1e",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000034834.15",
+        "version": "102"
+      },
+      "created_at": "2026-12-16T10:02:15.334632+00:00"
+    }
+  ],
+  "annotations": [
+    {
+      "annotation_id": "9dd97bd7-32a5-4d80-9d78-71d55de05b76",
+      "protein_id": "ENSMUSP00000128770.2",
+      "label": "Variable residues",
+      "feature_type": "comparison",
+      "start": 389,
+      "end": 433,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "9f79fa833c9a4daf7fb2d2f9fb4976025bc8abf8e477002b9a4c0e438a947715",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000163694.3",
+        "version": "102"
+      },
+      "evidence": {
+        "reference": "ENSMUST00000034834.15",
+        "taxon_id": 10090,
+        "method": "Pairwise comparison of equal-length CDS translations",
+        "actor": "Allos",
+        "mapping": "First through last mismatch, including conserved positions between them.",
+        "positions": [
+          389,
+          390,
+          392,
+          393,
+          399,
+          401,
+          402,
+          403,
+          404,
+          405,
+          406,
+          408,
+          409,
+          412,
+          414,
+          416,
+          421,
+          424,
+          425,
+          426,
+          428,
+          433
+        ],
+        "input_coordinates": {
+          "start": 389,
+          "end": 433,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion; biological mapping not yet accepted",
+          "time": "2026-12-16T10:02:15.335061+00:00"
+        }
+      ]
+    },
+    {
+      "annotation_id": "89b0ae53-b237-4fce-8ce9-f0f0d1f7bd8d",
+      "protein_id": "ENSMUSP00000034834.9",
+      "label": "Variable residues",
+      "feature_type": "comparison",
+      "start": 389,
+      "end": 433,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "ebda248e6578cee194c0233919cd8045a87e49b67e516949d3642b887d184a1e",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000034834.15",
+        "version": "102"
+      },
+      "evidence": {
+        "reference": "ENSMUST00000163694.3",
+        "taxon_id": 10090,
+        "method": "Pairwise comparison of equal-length CDS translations",
+        "actor": "Allos",
+        "mapping": "First through last mismatch, including conserved positions between them.",
+        "positions": [
+          389,
+          390,
+          392,
+          393,
+          399,
+          401,
+          402,
+          403,
+          404,
+          405,
+          406,
+          408,
+          409,
+          412,
+          414,
+          416,
+          421,
+          424,
+          425,
+          426,
+          428,
+          433
+        ],
+        "input_coordinates": {
+          "start": 389,
+          "end": 433,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion; biological mapping not yet accepted",
+          "time": "2026-12-16T10:02:15.335252+00:00"
+        }
+      ]
+    }
+  ]
+}

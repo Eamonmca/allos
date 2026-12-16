@@ -1,0 +1,23 @@
+website:
+  sidebar:
+    contents:
+      - index.ipynb
+      - 000_palettes.ipynb
+      - 001_transcript_plots.ipynb
+      - 002_transcript_data.ipynb
+      - 003_readers_tests.ipynb
+      - 004_switch_search.ipynb
+      - 005_preprocessing.ipynb
+      - 006_visuals.ipynb
+      - 007_quant_plots.ipynb
+      - 008_composed_plots.ipynb
+      - 009_coord_plots.ipynb
+      - 010_coverage_plots.ipynb
+      - 011_protein_data.ipynb
+      - 012_protein_plots.ipynb
+      - 013_junctions.ipynb
+      - 014_diu_splicing_events.ipynb
+      - 015_atlas_plots.ipynb
+      - 016_protein_annotations.ipynb
+      - 017_bam_tracks.ipynb
+      - 018_datasets.ipynb

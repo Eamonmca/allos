@@ -1,0 +1,8 @@
+project:
+  output-dir: _docs
+
+website:
+  title: "allos"
+  description: "Single-cell and spatial analysis of long-read transcript isoforms"
+  repo-branch: main
+  repo-url: "https://github.com/Eamonmca/allos"
