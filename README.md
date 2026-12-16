@@ -1,85 +1,322 @@
-# Allos
+<p align="center">
+  <img src="resources/readme_figs/allos.png" alt="Allos" width="300"/>
+</p>
 
-Allos links single-cell and spatial transcript counts to exon structures, splice junctions, read coverage and protein annotations. It supports pooled and replicate-aware tests of differential isoform usage.
+<h2 align="center">An integrated Python toolkit for isoform-level single-cell and spatial transcriptomics</h2>
 
-## Install
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-3577a6" alt="Apache 2.0 license"/></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%E2%80%933.12-3776ab" alt="Python 3.10 to 3.12"/></a>
+  <a href="examples/switch_search.md"><img src="https://img.shields.io/badge/guide-SwitchSearch-16836e" alt="SwitchSearch guide"/></a>
+  <a href="tutorial_notebooks/01_mouse.ipynb"><img src="https://img.shields.io/badge/notebook-mouse_examples-e28c19" alt="Mouse tutorial"/></a>
+</p>
 
-From the repository root, create a Python 3.11 environment and install the pinned development build.
+---
 
-```bash
-uv venv --python 3.11 .venv
-source .venv/bin/activate
-uv pip sync requirements-dev.lock
-python -c 'import allos; print(allos.__file__)'
-```
+**Allos** connects transcript counts to exon structures, splice junctions, aligned reads and protein sequences. It works with [AnnData](https://anndata.readthedocs.io/) and [Scanpy](https://scanpy.readthedocs.io/) so you can follow an isoform switch from a single-cell screen to the reads that support it, or map individual transcripts across a tissue section.
 
-For a library-only installation in an existing environment, run `python -m pip install .`. For editable development with pip, use `python -m pip install -e '.[dev]'`.
+In the E18 mouse brain data below, one *Pkm* transcript accounts for **98%** of *Pkm* counts in radial glia and **14%** in mature glutamatergic neurons. A gene-level count alone cannot show that change in usage.
 
-## Try the mouse examples offline
+[Installation](#installation) · [Mouse walkthrough](tutorial_notebooks/01_mouse.ipynb) · [Figure code](examples/readme_figures.py) · [McAndrew *et al.*, 2026](https://www.biorxiv.org/content/10.64898/2026.03.24.713944v1)
 
-The [mouse walkthrough](tutorial_notebooks/01_mouse.ipynb) combines both examples and a protein plot. The fixtures ship in the wheel. The commands below work without network access.
+---
 
-### Split alignments by cell type
+## SwitchSearch — transcriptome-wide isoform switch screening
 
-```python
-from allos.bam_tracks import split_bam_by_celltype
-from allos.datasets import mouse_bam
+`SwitchSearch` tests for differential isoform usage across cell types. The pooled screen uses Pearson’s χ² test when expected counts are sufficient and Fisher’s test for sparse tables. For wider tables it estimates Fisher’s p-value by Monte Carlo sampling. For biological replicates, use [pseudobulk DiffSplice](examples/switch_search.md).
 
-bam, cells = mouse_bam()
-tracks = split_bam_by_celltype(bam, cells, "tracks", bigwig=True)
-print(tracks[["cell_type", "n_cells", "reads", "bigwig"]])
-```
-
-This creates eight indexed BAMs, eight BigWigs and a manifest. Choose a new or empty output directory for each run. The [track guide](examples/bam_tracks.md) covers barcode matching, normalization and BigWig-only output.
-
-### Plot two spatial isoforms
-
-```python
-from allos.atlas_plots import plot_isoform_coordinates
-from allos.datasets import mouse_gtf, mouse_spatial
-from allos.transcript_data import TranscriptData
-
-adata = mouse_spatial()
-models = TranscriptData(str(mouse_gtf()))
-ids = list(adata.var_names[adata.var.geneId == "Snap25"])
-fig, *_ = plot_isoform_coordinates(
-    adata, models, "Snap25", ids, basis="spatial", flip_y=True, layout="strips"
-)
-fig.savefig("Snap25.svg")
-```
-
-## Mouse data
-
-| Access | Contents | Intended use |
-| --- | --- | --- |
-| `mouse_bam()` | 62 spliced Myl6 alignments from 47 cells across eight cell types, plus an index and barcode table | Routing and aligned-base coverage. Read names and barcodes are replaced. Sequences and qualities are omitted. |
-| `mouse_spatial()` | 120 measured brain spots, 19 transcripts across Snap25, Mbp, Clta and Bin1, region labels and spatial coordinates | Spatial plots and raw counts. The subset omits tissue imagery and whole-library totals. |
-| `mouse_gtf()` | Ensembl GRCm38 release 102 models for the spatial transcripts, Myl6 and Pkm | Small annotation and exon-layout checks |
-| `plot_protein_example("Pkm")` in `allos.protein_plots` | Translations for Pkm and Myl6 with computed mismatch positions | Protein comparisons. Highlighted spans cover the first through last mismatch and can include unchanged residues. |
-
-The five-gene regression table is a small extract of the first mouse count matrix. The full mouse brain matrices download only when requested.
+The mouse loader joins two libraries to their cell labels by sample and barcode. It returns **1,121 cells × 31,986 transcripts** across eight cell types. The first call downloads the count matrices from GEO.
 
 ```python
 from allos.readers_tests import process_mouse_data
+from allos.switch_search import SwitchSearch
 
-brain = process_mouse_data()
-print(brain.shape, brain.obs["cell_type"].value_counts())
+adata = process_mouse_data()
+screen = SwitchSearch(adata, group_columns="cell_type", n_jobs=1)
+results = screen.find_switches_chi2(return_all=True)
 ```
 
-The loader fetches GEO samples [GSM3748087](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3748087) and [GSM3748089](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3748089) and joins cell labels by sample and barcode. It caches the matrices in `$XDG_CACHE_HOME/allos` or `~/.cache/allos`. Set `ALLOS_CACHE_DIR` to choose another folder. The small BAM has its own barcode table. Its replacement barcodes cannot be joined to the downloaded matrices.
+`return_all=True` keeps the background genes for plotting. The four contrasts below come from a screen of all 28 cell-type pairs. Allos adjusts the p-values across all tested genes and contrasts together.
 
-## Develop
+```python
+from examples.readme_figures import volcanoes
 
-The numbered notebooks in `nbs/` are the source of the Python modules. Edit the appropriate notebook and export from the repository root. Commit the source and generated modules together.
+fig = volcanoes(results)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/volcano.png" alt="Four E18 mouse brain volcano plots with 21, 20, 10 and 37 genes passing both cutoffs" width="860"/>
+  <br/><sub><em>Orange points meet both thresholds (Δπ ≥ 0.15 and gene FDR ≤ 0.05). IP denotes intermediate progenitors and RG denotes radial glia.</em></sub>
+</p>
+
+Δπ measures the largest combined change in usage of up to two isoforms moving in the same direction. The volcano plots give it the sign of the largest individual shift, using the first group minus the second. See the [SwitchSearch guide](examples/switch_search.md) for paired models, effect sizes and event classification.
+
+---
+
+## Composed plots — transcript structure meets quantification
+
+Run these snippets in order from the repository root. Each row pairs an exon model with a measurement of the same transcript. Colour highlights exonic regions that differ among the displayed models. The examples below use the bundled mouse annotation and the raw counts loaded above.
+
+```python
+from allos import composed_plots as cp
+from allos.datasets import mouse_gtf
+from allos.transcript_data import TranscriptData
+from examples.readme_figures import COLORS, LABELS, SHORT
+
+td = TranscriptData(str(mouse_gtf()))
+common = dict(
+    transcript_data=td, adata=adata, group_col="cell_type",
+    visible_groups=list(LABELS), group_labels=SHORT, label_rot=0,
+    group_color_map=COLORS,
+    publication=cp.PublicationStyle(8.7, 3.6, font_size=8.5, panel_bounds=(0.415, 0.84),
+                                    font_family="Liberation Sans", highlight_differences=True),
+)
+```
+
+### Heatmap
+
+Each tile shows the fraction of a gene’s pooled counts assigned to that transcript (PSI). The top strip shows mean gene expression in counts per 10,000.
+
+```python
+fig, *_ = cp.plot_isoform_heatmap_composed(
+    **common, gene_id="Pkm", top_n=2, add_gex_band=True,
+    add_group_color_band=True, show_percentages=True,
+)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/heatmap_pkm.png" alt="Pkm exon models and isoform fractions across eight cell types" width="820"/>
+  <br/><sub><em>The two most abundant Pkm transcripts use different internal exons.</em></sub>
+</p>
+
+### Dotplot
+
+Colour shows pooled PSI. Dot area shows the fraction of cells in the group whose individual PSI exceeds 5%.
+
+```python
+fig, *_ = cp.plot_isoform_dot_composed(**common, gene_id="Clta", top_n=3)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/dotplot_clta.png" alt="Clta isoform usage and prevalence across eight cell types" width="820"/>
+  <br/><sub><em>The third Clta transcript is most prevalent in Cajal–Retzius cells.</em></sub>
+</p>
+
+### Violin
+
+Violin widths show how often cells have a given transcript count. Horizontal marks indicate mean counts, and the vertical axis uses log(1 + count) spacing.
+
+```python
+fig, *_ = cp.plot_isoform_violin_composed(**common, gene_id="Myl6", top_n=2)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/violin_myl6.png" alt="Per-cell counts for two Myl6 transcripts, including cells with zero counts" width="820"/>
+</p>
+
+### Stacked bar
+
+Each column represents all *Clta* counts in one cell type. Grey collects the remaining isoforms so the three displayed transcripts retain their share of the full gene total.
+
+```python
+fig, *_ = cp.plot_isoform_stacked_bar_composed(
+    **common, gene_id="Clta", top_n=3, show_percentages=True,
+)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/stacked_bar_clta.png" alt="Stacked Clta fractions showing a change in the leading isoform between radial glia and neurons" width="820"/>
+</p>
+
+### UMAP
+
+Compute the embedding from gene totals, then colour the same cells by their original transcript counts. The [embedding helper](examples/readme_figures.py) uses Scanpy with a fixed random seed.
+
+```python
+from allos.atlas_plots import plot_isoform_coordinates
+from examples.readme_figures import embed, top_ids
+
+embed(adata)
+ids = top_ids(adata, "Clta", 3)
+maps = dict(basis="X_umap", layout="strips", highlight="differences")
+fig, *_ = plot_isoform_coordinates(adata, td, "Clta", ids, **maps)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/umap_clta.png" alt="Three Clta isoforms over the same gene-level UMAP, coloured by log-transformed counts" width="820"/>
+</p>
+
+### Density
+
+The same embedding can show a Gaussian-weighted local mean count. All three panels share a colour scale. Areas with little support remain unshaded.
+
+```python
+fig, *_ = plot_isoform_coordinates(
+    adata, td, "Clta", ids, **maps, mode="Density", density_style="surface",
+)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/density_clta.png" alt="Local mean counts of the same three Clta isoforms on the E18 UMAP" width="820"/>
+</p>
+
+### Replicate concordance
+
+Each point represents one library’s pooled PSI within a cell type. These two libraries illustrate variation between batches. Biological inference requires appropriate independent samples.
+
+```python
+fig, *_ = cp.plot_isoform_replicates_composed(
+    **common, gene_id="Clta", transcripts=ids, replicate_col="batch", box_overlay=False,
+)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/replicates_clta.png" alt="Per-library Clta fractions for eight cell types and three transcripts" width="820"/>
+</p>
+
+---
+
+## Coverage plots — read-level validation
+
+The [coverage example](examples/readme_figures.py) reads the bundled *Myl6* BAM, groups alignments by barcode and passes depth and splice junction counts to `plot_read_evidence`. Each track contains eight alignments. See the [BAM and BigWig guide](examples/bam_tracks.md) for larger datasets.
+
+```python
+from examples.readme_figures import myl6_coverage
+
+fig = myl6_coverage()
+```
+
+<p align="center">
+  <img src="resources/readme_figs/coverage_myl6.png" alt="Myl6 aligned-read depth and labelled junction arcs in three cell types" width="820"/>
+  <br/><sub><em>In this small example, 3 of 8 radial glia reads and 8 of 8 mature glutamatergic reads skip the 45-base cassette exon.</em></sub>
+</p>
+
+---
+
+## Protein annotation overlay
+
+Allos maps transcript models to translated sequences. The offline example compares the two 151-amino-acid *Myl6* products. For domain annotations, `ProteinData` supports Ensembl and InterPro.
+
+```python
+from allos.protein_plots import plot_protein_example
+
+fig = plot_protein_example("Myl6")
+```
+
+<p align="center">
+  <img src="resources/readme_figs/protein_myl6.png" alt="Myl6 coding exons linked to two protein sequences, marking residues 143 to 150" width="820"/>
+  <br/><sub><em>The highlighted span runs from the first to the last amino-acid mismatch. Some intervening residues are identical.</em></sub>
+</p>
+
+---
+
+## Spatial isoform resolution
+
+The bundled spatial example contains **120 measured mouse brain spots**. The maps show the same three *Clta* transcripts in the same order as the UMAP. Each dot is a measured spot, with no interpolation between spots.
+
+```python
+from allos.datasets import mouse_spatial
+
+spatial = mouse_spatial()
+fig, *_ = plot_isoform_coordinates(
+    spatial, td, "Clta", ids, basis="spatial", flip_y=True,
+    layout="strips", highlight="differences",
+)
+```
+
+<p align="center">
+  <img src="resources/readme_figs/spatial_clta.png" alt="Measured Clta counts across 120 mouse brain spots, aligned to three transcript models" width="820"/>
+</p>
+
+---
+
+## Features
+
+- **Data and QC** — read SiCeLoRe matrices, transfer annotations, inspect transcript coverage and aggregate transcripts to genes.
+- **Analysis** — screen pooled counts, model biological replicates with edgePython, and link differential usage to exon and junction changes.
+- **Visualisation** — combine transcript structures with cell-level distributions, group summaries, tissue coordinates, read tracks and protein annotations.
+
+---
+
+## Installation
 
 ```bash
-nbdev-export
-MPLBACKEND=Agg python -m pytest -q
-nbdev-test --path nbs --n_workers 0
-python -m build --no-isolation
-python -m twine check --strict dist/*
+git clone https://github.com/Eamonmca/allos.git
+cd allos
+python -m pip install .
 ```
 
-See the [switch search guide](examples/switch_search.md) for the two tests and event classification. The scripts under `benchmarks/` accept local inputs for timing. Generate a self-contained plot gallery with `python examples/transcript_plot_gallery.py --out outputs/gallery`.
+For the pinned development environment, follow the [Python 3.11 setup guide](nbs/index.ipynb). The [mouse walkthrough](tutorial_notebooks/01_mouse.ipynb) runs offline after installation and covers alignment splitting, spatial expression and protein tracks.
 
-The code is licensed under [Apache 2.0](LICENSE).
+### Recreate the figures
+
+Run the [figure script](examples/readme_figures.py) from the repository root in an environment with Allos installed. The snippets above introduce the main calls. The script sets the exact group order, colours, labels and panel sizes.
+
+```bash
+python examples/readme_figures.py --out outputs/readme_figs
+```
+
+On first use, `process_mouse_data()` retrieves [GSM3748087](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3748087) and [GSM3748089](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3748089). Set `ALLOS_CACHE_DIR` to reuse cached `mouse_1.txt.gz` and `mouse_2.txt.gz` files. Add `--skip-benchmark` to omit timing. The [dataset guide](nbs/index.ipynb) describes the separate barcode table for the small BAM.
+
+---
+
+## SwitchSearch performance
+
+<p align="center">
+  <img src="resources/readme_figs/benchmark.png" alt="Median runtime and gene tests for pooled SwitchSearch and paired DiffSplice on seven cell types" width="680"/>
+</p>
+
+The [benchmark](benchmarks/switch_search.py) used 1,105 cells from seven cell types with at least ten cells in each library. Both workflows ran 21 pairwise contrasts with one worker and `min_reads=30`. Runtime is the median of three timed runs after one warm-up. The second panel counts gene–contrast tests after each workflow’s filters. Timings depend on the machine and software environment. This run used Python 3.12, SciPy 1.17.0 and edgePython 0.5.1 on Linux.
+
+---
+
+## Modules
+
+| Module | Purpose |
+| --- | --- |
+| `allos.datasets` and `allos.readers_tests` | Load the mouse examples and SiCeLoRe count matrices |
+| `allos.preprocessing` | Check data quality, transfer labels and calculate gene totals |
+| `allos.switch_search` | Run pooled and replicate-aware tests and plot contrasts |
+| `allos.diu_events` and `allos.junctions` | Interpret switches and inspect splice junctions |
+| `allos.transcript_data` and `allos.transcript_plots` | Parse annotations and draw exon structures |
+| `allos.quant_plots` and `allos.composed_plots` | Pair usage estimates with transcript models |
+| `allos.atlas_plots` and `allos.coord_plots` | Map isoforms, compare protein products and inspect read evidence |
+| `allos.bam_tracks` and `allos.coverage_plots` | Split alignments, generate BigWigs and visualise coverage |
+| `allos.protein_data`, `allos.protein_annotations` and `allos.protein_plots` | Retrieve, curate and display protein features |
+
+---
+
+## Tutorials
+
+| Guide | Topics |
+| --- | --- |
+| [Mouse walkthrough](tutorial_notebooks/01_mouse.ipynb) | Offline *Myl6*, *Snap25* and *Pkm* examples |
+| [SwitchSearch](examples/switch_search.md) | Pooled and paired tests, volcano plots and event classes |
+| [BAM and BigWig tracks](examples/bam_tracks.md) | Barcode matching, normalisation and track export |
+| [Plot gallery](examples/transcript_plot_gallery.py) | Generate a standalone gallery with `python examples/transcript_plot_gallery.py --out outputs/gallery` |
+
+---
+
+## Citation
+
+> McAndrew E., Diamant A., Barbry P., Vassaux G., Lebrigand K. (2026).  
+> **Allos: an integrated Python toolkit for isoform-level single-cell and spatial in-situ transcriptomics.**  
+> [bioRxiv 10.64898/2026.03.24.713944](https://www.biorxiv.org/content/10.64898/2026.03.24.713944v1)
+
+---
+
+## Contributing
+
+Allos uses [nbdev](https://nbdev.fast.ai/). Edit the numbered notebooks in `nbs/` and commit the exported Python modules alongside them. The [development guide](nbs/index.ipynb) includes the pinned environment and build checks.
+
+```bash
+python -m pip install -e '.[dev]'
+nbdev-export
+MPLBACKEND=Agg python -m pytest -q
+```
+
+---
+
+## License
+
+Released under the [Apache 2.0 License](LICENSE). © 2024 Anna Diamant, Eamon McAndrew, Université Côte d’Azur.
