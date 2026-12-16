@@ -6,11 +6,15 @@ This development branch moves Allos to ordinary Python modules, one workflow at 
 
 ## Get started
 
-From a checkout of the `scverse` branch, install Allos in a fresh environment with Python 3.10 or later.
+With Python 3.10 or later and Git authenticated for this private repository, install the `scverse` branch directly from GitHub.
 
 ```bash
-python -m pip install .
+python -m pip install "allos[plot] @ git+https://github.com/Eamonmca/allos.git@scverse"
 ```
+
+Omit `[plot]` for counts and transcript structures alone. From a local checkout, use `python -m pip install -e ".[plot]"`.
+
+**[Open the test notebook in Colab](https://colab.research.google.com/github/Eamonmca/allos/blob/scverse/docs/tutorials/06_colab.ipynb)** or [view its source](docs/tutorials/06_colab.ipynb). The notebook uses the private branch, public mouse counts and the repository tests. In Colab, grant this notebook access to a secret named `GITHUB_TOKEN` with read-only Contents access to this repository. Then choose **Runtime → Run all**. Keep the token out of notebook cells.
 
 ### Bring your own AnnData
 
