@@ -88,6 +88,31 @@ def test_transcript_midlines_align_with_plot_rows(plot):
     np.testing.assert_allclose(midlines, rows)
 
 
+@pytest.mark.parametrize("figsize", [None, (9, 3.8)])
+def test_plot_columns_and_tight_exports_share_one_layout(figsize):
+    data = al.datasets.mouse_spatial()
+    data.obs["sample"] = np.arange(data.n_obs) % 2
+    al.pp.annotate_transcripts(data, al.datasets.mouse_gtf())
+    opts = dict(groups=["Midbrain", "Thalamus", "Isocortex-1"], figsize=figsize)
+    layouts = []
+    for kind in ("heatmap", "dotplot", "replicates", "stacked_bar", "violin"):
+        kwargs = {"replicate": "sample"} if kind == "replicates" else {}
+        fig = getattr(al.pl, f"isoform_{kind}")(data, "Clta", "region", **opts, **kwargs)
+        try:
+            canvas = FigureCanvasAgg(fig)
+            canvas.draw()
+            tracks, panel = fig.axes
+            crop = fig.get_tightbbox(canvas.get_renderer())
+            layouts.append([*tracks.bbox.bounds, *panel.bbox.bounds, *crop.bounds])
+            if kind == "stacked_bar":
+                # The highest segment corresponds to the first transcript on the left.
+                assert panel.patches[-1].get_facecolor() == tracks.patches[0].get_facecolor()
+        finally:
+            plt.close(fig)
+    for layout in layouts[1:]:
+        np.testing.assert_allclose(layout, layouts[0], atol=1e-6)
+
+
 def test_explicit_tracks_standalone_reference_and_editable_svg():
     data = al.datasets.mouse_spatial()
     ids = ["ENSMUST00000107847.9", "ENSMUST00000107849.9"]

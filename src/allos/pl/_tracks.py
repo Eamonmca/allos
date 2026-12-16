@@ -58,7 +58,7 @@ def draw_tracks(ax, gene, ids, models, colors):
     n = len(ids)
     ax.set(xlim=(0, 1), ylim=(n - 0.5, -0.5))
     ax.set_axis_off()
-    ax.set_title(str(gene), fontstyle="italic", fontsize=14, pad=41 if models else 9)
+    ax.set_title(str(gene), fontstyle="italic", fontsize=14, pad=41)
     if models:
         ends, x = _scale(models)
         model = next(iter(models.values()))
@@ -85,9 +85,11 @@ def draw_tracks(ax, gene, ids, models, colors):
 
     for i, (tid, color) in enumerate(zip(ids, colors, strict=True)):
         if tid not in models:
-            ax.text(0, i, tid, color=color, va="center")
+            ax.text(0.5, i, tid, color=color, va="center", ha="center")
             if models:
-                ax.text(0, i + 0.21, "No GTF match", color=MUTED, fontsize=8, va="center")
+                ax.text(
+                    0.5, i + 0.21, "No GTF match", color=MUTED, fontsize=8, va="center", ha="center"
+                )
             continue
         model = models[tid]
         left, right = np.interp(model["span"], ends, x)
