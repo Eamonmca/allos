@@ -347,13 +347,65 @@ Use the tab-separated `juncmatrix` file with `junctionId` followed by cell barco
 
 SiCeLoRe reports [distinct UMIs per cell and junction](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/Matrix.java#L122-L145). Its [reference matching](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/MoleculeDataset.java#L578-L606) can tolerate nearby splice sites. The [flanking exonic bases](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/TranscriptRecord.java#L120-L154) `A-B` become the intron `[A, B-1)`. For example, `Myl6:128491033-128491720` becomes `Myl6:128491033-128491719`. Allos applies the conversion once. Do not pass an already converted table or a pooled `nbUmis` metrics file.
 
+## 13. Pseudobulk and SwitchSearch
+
+**Draft for review.** [Run the tutorial](tutorials/13_switch_search.ipynb) to compare raw and aggregated results, inspect a *Pkm* switch in one E18 library and fit a paired example with simulated donors.
+
+### Sum once and reuse the result
+
+```python
+pb = al.get.pseudobulk(adata, groupby="cell_type", replicate="donor")
+print(pb.obs[["cell_type", "donor", "psbulk_cells", "psbulk_counts"]])
+al.pl.isoform_heatmap(pb, "Myl6", groupby="cell_type")
+al.pl.isoform_replicates(pb, "Myl6", groupby="cell_type", replicate="donor")
+pb.write_h5ad("by_donor.h5ad")
+```
+
+Omit `replicate` for one row per group. Include it to keep one row per observed group and donor. Use `groups` to select and order labels. Missing group labels are excluded. Selected rows need complete replicate labels. To retain a sample property such as batch, use `covariates=["batch"]`. Allos checks that it is present and constant within each row. Grouping by cell type and donor would combine different conditions from the same donor. For paired conditions, first subset to one cell type, then group by condition and donor.
+
+The input stays unchanged. Allos sums a named count layer, using `"counts"` by default, into independent integer CSR matrices in `.X` and `.layers["counts"]`. The output keeps feature IDs, attached models, feature units, input panel flags and separate unassigned counts. Cell embeddings, graphs and individual barcodes are omitted. An observed sample with zero counts stays in the object. An absent sample has no row.
+
+The QC columns count original cells or spots and total feature counts. This follows the sample-by-group design of [decoupler](https://decoupler.scverse.org/en/latest/api/generated/decoupler.pp.pseudobulk.html) ([Badia-i-Mompel et al., 2022](https://doi.org/10.1093/bioadv/vbac016)). Allos uses its own sparse sums and omits the cell detection layer. For exon and junction matrices one molecule can contribute to multiple columns, so the feature sum can exceed the molecule count.
+
+Heatmaps, stacked bars and replicate plots use the same sums. Dot sizes, violins and mean per-cell CP10k require the original cells or spots. For one gene the plots sum only its columns. For repeated plots across genes the saved matrix avoids revisiting the cells.
+
+### Choose the experimental unit
+
+```python
+screen = al.tl.switch_search(pb, groupby="cell_type", method="pooled")
+tests = al.tl.switch_search(
+    pb, groupby="cell_type", method="pseudobulk", replicate="donor", paired=True
+)
+hits = tests.query("p_value_adj <= 0.05 and delta_pi >= 0.10")
+```
+
+Both methods accept the original transcript AnnData or the saved counts. A gene, exon or junction matrix cannot substitute for transcript counts. In each contrast Allos skips a gene if a contributing library did not measure every retained transcript, either side lacks gene counts or fewer than two transcripts pass the support rule.
+
+| Method | Support and statistical test |
+| --- | --- |
+| `pooled` | Exploratory comparison of summed counts. A transcript needs `min_counts=30` in at least one group. Combine the rest into one residual column when nonzero. Use Pearson χ² when all expectations are at least five. Otherwise use two-sided Fisher for two columns or fixed-margin Monte Carlo for wider tables (`n_sim=2000`, `seed=0`). The minimum simulated p-value is 1 / (n_sim + 1). Increase the draws when finer resolution is needed. |
+| `pseudobulk` | Donor-level [edgePython](https://doi.org/10.64898/2026.02.16.706223) quasi-likelihood `diff_splice`. Requires the `switch` extra and a biological replicate column. Each fitted transcript needs `min_counts=10` in total across retained samples and at least 1% of the combined gene count. |
+
+For the donor model, exclude empty samples and those below `min_cells=10` using original observation counts even after saving. The default `paired=None` uses complete pairs when any IDs overlap and an independent design otherwise. Set `paired=True` to require complete pairs or `False` to require disjoint IDs. A contrast needs at least `min_replicates=2` per group after filtering and pairing. A skipped contrast raises a warning. A pooled screen cannot estimate donor variation, and the donor model never falls back to pooling. Pass `covariates` to the test to adjust for additional sample properties. Constant or confounded designs raise an error.
+
+### Read the result
+
+The default DataFrame has one row per tested gene and group pair. All pairs of observed labels are compared, in category or first-seen order. Pass `groups=["A", "B"]` for a single ordered contrast. The Benjamini–Hochberg correction covers all eligible gene contrasts in that call. Filter the returned rows afterwards to preserve the same correction. The example thresholds above are illustrative. A change in the leading transcript is a separate criterion.
+
+- `level="transcript"` includes all isoforms of each tested gene. The gene's `p_value` and `p_value_adj` repeat. Only the donor model supplies `transcript_p_value` and its separate adjustment across fitted transcripts. Unfitted transcripts have missing transcript p-values.
+- PSI uses **all** assigned counts for that gene in each group, summed over retained observations. `delta_psi` is the first group's PSI minus the second's. The effect remains count-weighted even with donor blocking.
+- `delta_pi` takes the larger of two sums, the two largest increases or the magnitudes of the two largest decreases. A single shift in one direction contributes on its own. `dominance_switch` requires different, unique leaders that passed the individual support threshold.
+- `gene_symbol` holds the readable name. Allos retains `gene_id` when available and exact versioned `transcript_id` values. No GTF is needed for either test.
+
+The [aggregation tests](../tests/test_pseudobulk.py), [pooled tests](../tests/test_switch_search.py) and [donor tests](../tests/test_switch_pseudobulk.py) cover reuse, denominators, panel membership and model alignment.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 13. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
+| 13b. Event interpretation | `diu_events` | How should opposing isoforms be matched and structural events reported? |
 | 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
 | 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 

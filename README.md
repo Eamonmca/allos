@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage, inspect aligned reads and quantify exons and splice junctions. Offline mouse datasets are included. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage, inspect aligned reads, quantify exons and splice junctions, pool counts and test differential isoform usage. Offline mouse datasets are included. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -174,6 +174,19 @@ print(regions[["region", "transcript_id", "transcript_count", "gene_count", "psi
 ```
 
 Within each region, Allos sums transcript counts and divides by the total counts for that gene across all measured isoforms. A zero gene count gives `NaN`. To pool separately for each sample in a region, add `replicate="sample"` when the sample labels are in `obs["sample"]`. The [Colab example](docs/tutorials/06_colab.ipynb) shows this with two E18 libraries.
+
+## Reuse pseudobulk counts and compare usage
+
+Keep one profile per observed cell type and donor. If only pooled plots are needed, omit `replicate` for a single row per cell type.
+
+```python
+pb = al.get.pseudobulk(adata, groupby="cell_type", replicate="donor")
+al.pl.isoform_heatmap(pb, "Myl6", groupby="cell_type")
+screen = al.tl.switch_search(pb, groupby="cell_type", method="pooled")
+results = al.tl.switch_search(pb, groupby="cell_type", method="pseudobulk", replicate="donor")
+```
+
+The pooled screen is exploratory. For biological replicates install `allos[switch]` to fit the [edgePython](https://doi.org/10.64898/2026.02.16.706223) model. Both methods return all tested gene contrasts. Set `level="transcript"` for individual counts and PSI changes. See the [tutorial](docs/tutorials/13_switch_search.ipynb) and [method notes](docs/migration.md#13-pseudobulk-and-switchsearch).
 
 ## Plot isoforms
 

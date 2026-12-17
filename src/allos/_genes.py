@@ -176,6 +176,11 @@ def row_totals(counts):
 def count_layer(adata, layer, mask=None):
     """Select columns before validation so a one-gene query stays sparse and local."""
     check_features(adata, allow_gene=True)
+    return raw_layer(adata, layer, mask)
+
+
+def raw_layer(adata, layer, mask=None):
+    """Validate a named raw count matrix without assuming a feature type."""
     # Some AnnData versions expose X as layers[None]. Only named layers hold counts.
     if not isinstance(layer, str) or layer not in adata.layers:
         raise ValueError(f"Missing counts layer {layer!r}.")

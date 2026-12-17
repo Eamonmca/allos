@@ -8,6 +8,7 @@ import pandas as pd
 from anndata import AnnData
 
 from . import _features, _genes, _qc
+from ._aggregate import pseudobulk as pseudobulk
 from ._features import project_counts as project_counts
 from ._usage import usage as _usage
 from .transcript_data import TranscriptData

@@ -28,7 +28,8 @@ dependencies = [
 fasta = []
 plot = []
 scanpy = ["scanpy>=1.10"]
-test = ["pytest>=8", "ipython>=8", "nbformat>=5.10"]
+switch = ["edgepython>=0.5.1,<0.6"]
+test = ["pytest>=8", "ipython>=8", "nbformat>=5.10", "edgepython>=0.5.1,<0.6"]
 tutorials = ["ipykernel>=6", "scanpy>=1.10"]
 dev = ["build>=1.2", "ruff>=0.9"]
 

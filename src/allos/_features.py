@@ -23,6 +23,9 @@ def count_result(cells, counts, var, **metadata):
         for key, value in cells.obsm.items():
             if key != "unassigned":
                 result.obsm[key] = value.copy()
+        if "pseudobulk" in cells.uns.get("allos", {}):
+            metadata["pseudobulk"] = deepcopy(cells.uns["allos"]["pseudobulk"])
+            result.obs["psbulk_counts"] = _genes.row_totals(counts)
         if "spatial" in cells.uns:
             result.uns["spatial"] = deepcopy(cells.uns["spatial"])
     result.uns["allos"] = metadata

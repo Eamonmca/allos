@@ -178,6 +178,8 @@ def _filter(adata, layer, preview, axis, rules):
         mask = keep[codes] if axis == "genes" else keep
         result = adata[:, mask].copy()
         _genes.retain_metadata(adata, result, mask)
+        if "pseudobulk" in result.uns.get("allos", {}):
+            result.obs["psbulk_counts"] = _genes.row_totals(result.layers["counts"])
     if "allos_total_counts" in adata.obs or "allos_total_counts" in adata.var:
         calculate_qc_metrics(result, layer=layer, inplace=True)
     return result

@@ -63,6 +63,10 @@ def _plot(
         raise ValueError("Isoform plots require a groupby column.")
     if kind == "replicates" and options["replicate"] in (None, groupby):
         raise ValueError("replicate requires a distinct groupby column.")
+    if "pseudobulk" in adata.uns.get("allos", {}) and (
+        kind in ("dotplot", "violin") or options.get("add_gex_band")
+    ):
+        raise ValueError("This plot requires individual cells or spots. Use the original AnnData.")
     render = _renderer()
     data = usage(
         adata, gene, groupby, transcripts=transcripts, top_n=top_n, groups=groups, layer=layer

@@ -8,8 +8,9 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from . import _aggregate
 from ._genes import count_layer, gene_mask, row_totals
-from .io._core import _check_counts, _membership
+from .io._core import _check_counts
 
 
 def _dense(matrix):
@@ -17,13 +18,13 @@ def _dense(matrix):
 
 
 def _ratio(values, totals):
-    den = totals[:, None]
+    den = totals[:, None] if values.ndim == 2 else totals
     return np.divide(values, den, out=np.full(values.shape, np.nan), where=den > 0)
 
 
 def _pool(values, totals, codes, size):
     """Sum numerators and denominators separately. A code of -1 excludes a row."""
-    bins = _membership(codes, size).T
+    bins = _aggregate.bins(codes, size)
     return _dense(bins @ values), bins @ totals
 
 
@@ -82,13 +83,8 @@ class Usage:
     def _by_replicate(self, adata, replicate):
         """Pool only observed pairs, keeping zero coverage distinct from an absent pair."""
         labels = adata.obs[replicate]
-        valid = (self.codes >= 0) & labels.notna().to_numpy()
-        if not valid.any():
-            raise ValueError(f"No observed replicates in obs[{replicate!r}] for these groups.")
-        donors, names = pd.factorize(labels[valid], sort=False)
-        pairs, codes = np.unique(self.codes[valid] * len(names) + donors, return_inverse=True)
-        groups, samples = np.divmod(pairs, len(names))
-        counts, totals = _pool(self.values[valid], self.totals[valid], codes, len(pairs))
+        groups, samples, names, codes = _aggregate.pairs(self.codes, labels)
+        counts, totals = _pool(self.values, self.totals, codes, len(groups))
         return groups, samples, names, counts, totals
 
     def replicates(self, adata, replicate):

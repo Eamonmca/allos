@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from . import _genes
+from . import _aggregate, _genes
 from ._usage import _groups
 from .io._core import _membership
 from .transcript_data import MODELS, _length
@@ -56,7 +56,7 @@ def detected(adata, groupby, groups, min_counts, layer):
 def _pool_counts(adata, layer, groupby, groups):
     labels, codes = group_index(adata, groupby, groups)
     counts = _counts(adata, layer)
-    bins = _membership(codes, len(labels)).T.tocsr()
+    bins = _aggregate.bins(codes, len(labels))
     return labels, counts, bins, bins @ counts
 
 
