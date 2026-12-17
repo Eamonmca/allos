@@ -9,8 +9,10 @@ from anndata import AnnData
 
 from . import _features, _genes, _qc
 from ._aggregate import pseudobulk as pseudobulk
+from ._events import transcript_events as transcript_events
 from ._features import project_counts as project_counts
 from ._similarity import isoform_similarity as isoform_similarity
+from ._switch_events import switch_events as switch_events
 from ._switch_results import switch_matrix as switch_matrix
 from ._usage import usage as _usage
 from .transcript_data import TranscriptData

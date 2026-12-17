@@ -12,9 +12,11 @@ from matplotlib.lines import Line2D
 
 from .._coordinates import coordinates, plot_values
 from .._density import _positive, weighted_density
+from .._events import models_for
+from ._scale import _scale, validate_scale
 from ._spatial import _scanpy
 from ._style import GRID, INK, ISOFORM_COLORS, MUTED, STYLE, _span, display, observation_unit
-from ._tracks import _scale, draw_model, models_for
+from ._tracks import differences, draw_model
 
 _MISSING = "#b6bac1"
 _LABELS = {
@@ -108,7 +110,7 @@ def _support(raw, unit):
     )
 
 
-def _track(ax, tid, color, models, scale, support, left):
+def _track(ax, tid, color, models, scale, support, left, spans):
     """Centre the exon midline at y=0, including in the left-hand layout."""
     ax.set(xlim=(0, 1), ylim=(0.5, -0.5))
     ax.set_axis_off()
@@ -120,14 +122,14 @@ def _track(ax, tid, color, models, scale, support, left):
     if model is not None:
         length = np.diff(model["exons"], axis=1).sum() / 1000
         ax.text(1, label_y, f"{length:.2f} kb", ha="right", va="bottom", fontsize=8.5, color=MUTED)
-        draw_model(ax, model, color, scale)
+        draw_model(ax, model, color, scale, spans=spans)
     elif scale is not None:
         ax.text(0.5, 0, "No GTF match", color=MUTED, va="center", ha="center", fontsize=8.5)
     ax.text(0, y, support[0], va="top", fontsize=8.25, color=INK)
     ax.text(1, y, support[1], va="top", ha="right", fontsize=8.25, color=MUTED)
 
 
-def _heading(fig, gene, models, scale, artist, legend):
+def _heading(fig, gene, models, scale, artist, legend, intron_scale):
     w, h = fig.get_size_inches()
     length = min(w * 0.46, 2.5)
     right = w - length - 0.36
@@ -138,6 +140,8 @@ def _heading(fig, gene, models, scale, artist, legend):
         if chrom.isdecimal() or chrom in {"X", "Y", "M", "MT"}:
             chrom = f"chr{chrom}"
         locus = f"{chrom}  ·  {(ends[-1] - ends[0]) / 1000:.1f} kb"
+        if intron_scale != 1:
+            locus += "  ·  schematic"
         x = 0.36 + _span([gene], 16)
         # Keep a shared baseline when both labels fit beside the colour scale.
         if x + _span([locus], 9) < right - 0.22:
@@ -243,6 +247,8 @@ def render(
     figsize,
     ax,
     show,
+    highlight,
+    intron_scale,
     density=None,
 ):
     if layout not in ("above", "left"):
@@ -273,7 +279,9 @@ def render(
     models = (
         models_for(adata, data, gene, transcript_data) if show_transcripts and ax is None else {}
     )
-    scale = _scale(models) if models else None
+    validate_scale(intron_scale)
+    spans = differences(models, data.ids, highlight)
+    scale = _scale(models, intron_scale=intron_scale) if models else None
     palette, norm, ticks, labels = _colours(values, metric, cmap)
     legend = (metric, ticks, labels)
     unit = observation_unit(adata).lower()
@@ -315,6 +323,7 @@ def render(
                         scale,
                         support[i],
                         layout == "left",
+                        spans,
                     )
                     target = fig.add_axes(panel, label=f"map-{i}")
                 else:
@@ -352,7 +361,7 @@ def render(
                     target.yaxis.set_inverted(True)
                 axes.append(target)
             if ax is None:
-                _heading(fig, gene, models, scale, artist, legend)
+                _heading(fig, gene, models, scale, artist, legend, intron_scale)
             else:
                 ax.set_title(f"{gene}  ·  {data.ids[0]}", fontsize=9)
                 _key(fig, artist, *legend, ax=ax, shrink=0.72, aspect=26, pad=0.14)

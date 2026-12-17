@@ -6,6 +6,9 @@ with or without grouping. The default shows the two highest mean usage values. P
 top_n=None for all or transcripts for specific IDs in display order. All
 measured transcripts of the gene contribute to usage, including unmodelled
 ones. Models come from the AnnData or a standalone TranscriptData.
+Use highlight=True to colour differing exonic bases or an event code such
+as "SE" for one kind of difference. Full colour is the default. Adaptive
+spacing is schematic. Pass intron_scale=1 for genomic distance.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 __all__ = [
+    "transcripts",
     "switch_matrix",
     "switch_volcano",
     "switch_effects",
@@ -85,12 +89,52 @@ def _plot(
     return render(kind, adata, data, gene, groupby, transcript_data, figsize, **options)
 
 
+def transcripts(
+    adata,
+    gene,
+    groupby=None,
+    *,
+    transcripts=None,
+    transcript_data=None,
+    top_n=2,
+    groups=None,
+    layer="counts",
+    highlight=False,
+    intron_scale="auto",
+    figsize=None,
+) -> Figure:
+    """Plot annotated exon structures alone, using the same selection as transcript_events.
+
+    Use an AnnData or standalone TranscriptData. Set highlight=True to mute
+    shared exonic sequence, or use one event code such as "MXE" or "TES".
+    Only selected transcripts are compared. CDS-only changes affect thickness
+    but do not count as exon differences. Adaptive spacing is schematic.
+    Numeric intron_scale in (0,1] preserves exon lengths and shortens introns
+    by a fixed factor. Use 1 for an uncompressed genomic axis.
+    """
+    return _renderer("_tracks", "standalone")(
+        adata,
+        gene,
+        groupby,
+        transcripts=transcripts,
+        transcript_data=transcript_data,
+        top_n=top_n,
+        groups=groups,
+        layer=layer,
+        highlight=highlight,
+        intron_scale=intron_scale,
+        figsize=figsize,
+    )
+
+
 def isoform_heatmap(
     adata,
     gene,
     groupby,
     *,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     groups=None,
@@ -116,6 +160,8 @@ def isoform_heatmap(
         groups,
         layer,
         figsize,
+        highlight=highlight,
+        intron_scale=intron_scale,
         cmap=cmap,
         show_percentages=show_percentages,
         add_gex_band=add_gex_band,
@@ -128,6 +174,8 @@ def isoform_dotplot(
     groupby,
     *,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     groups=None,
@@ -151,6 +199,8 @@ def isoform_dotplot(
         groups,
         layer,
         figsize,
+        highlight=highlight,
+        intron_scale=intron_scale,
         cmap=cmap,
         psi_threshold=psi_threshold,
     )
@@ -163,6 +213,8 @@ def isoform_replicates(
     replicate,
     *,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     groups=None,
@@ -185,6 +237,8 @@ def isoform_replicates(
         groups,
         layer,
         figsize,
+        highlight=highlight,
+        intron_scale=intron_scale,
         replicate=replicate,
     )
 
@@ -195,6 +249,8 @@ def isoform_stacked_bar(
     groupby,
     *,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     groups=None,
@@ -214,6 +270,8 @@ def isoform_stacked_bar(
         groups,
         layer,
         figsize,
+        highlight=highlight,
+        intron_scale=intron_scale,
         show_percentages=show_percentages,
     )
 
@@ -224,6 +282,8 @@ def isoform_violin(
     groupby,
     *,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     groups=None,
@@ -236,7 +296,18 @@ def isoform_violin(
     replaces the density for a single observation or a constant group.
     """
     return _plot(
-        "violin", adata, gene, groupby, transcript_data, transcripts, top_n, groups, layer, figsize
+        "violin",
+        adata,
+        gene,
+        groupby,
+        transcript_data,
+        transcripts,
+        top_n,
+        groups,
+        layer,
+        figsize,
+        highlight=highlight,
+        intron_scale=intron_scale,
     )
 
 
@@ -249,6 +320,8 @@ def isoform_embedding(
     min_gene_counts=1,
     groupby=None,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     layer="counts",
@@ -288,6 +361,8 @@ def isoform_embedding(
         layer=layer,
         layout=layout,
         show_transcripts=show_transcripts,
+        highlight=highlight,
+        intron_scale=intron_scale,
         cmap=cmap,
         size=size,
         figsize=figsize,
@@ -305,6 +380,8 @@ def isoform_density(
     adjust=1.0,
     groupby=None,
     transcript_data=None,
+    highlight=False,
+    intron_scale="auto",
     transcripts=None,
     top_n=2,
     layer="counts",
@@ -342,6 +419,8 @@ def isoform_density(
         layer=layer,
         layout=layout,
         show_transcripts=show_transcripts,
+        highlight=highlight,
+        intron_scale=intron_scale,
         cmap=cmap,
         size=size,
         figsize=figsize,
@@ -623,6 +702,7 @@ def coverage(
     min_mapq=0,
     padding=60,
     intron_scale=0.3,
+    highlight=False,
     show_junctions=True,
     palette=None,
     figsize=None,
@@ -639,7 +719,8 @@ def coverage(
     A barcode-indexed DataFrame needs ``transcript_data`` and uses GTF order.
     Pass ``transcripts`` for explicit IDs or ``top_n=None`` for all. The selection
     affects only the annotation. Padding is in bases. Use ``intron_scale=1``
-    for an uncompressed genomic axis. See Zhang et al. (2023), doi:10.1371/journal.pcbi.1011477.
+    for a genomic axis or "auto" for adaptive spacing. highlight=True or an event
+    code shades model differences across the raw tracks. See Zhang et al. (2023), doi:10.1371/journal.pcbi.1011477.
     """
     return _renderer("_coverage")(
         "coverage",
@@ -657,6 +738,7 @@ def coverage(
         min_mapq=min_mapq,
         padding=padding,
         intron_scale=intron_scale,
+        highlight=highlight,
         show_junctions=show_junctions,
         palette=palette,
         figsize=figsize,
@@ -680,6 +762,7 @@ def read_structures(
     min_mapq=0,
     padding=60,
     intron_scale=0.3,
+    highlight=False,
     max_reads=50,
     random_state=0,
     palette=None,
@@ -709,6 +792,7 @@ def read_structures(
         min_mapq=min_mapq,
         padding=padding,
         intron_scale=intron_scale,
+        highlight=highlight,
         max_reads=max_reads,
         random_state=random_state,
         palette=palette,

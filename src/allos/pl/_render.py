@@ -9,8 +9,9 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
+from .._events import models_for
 from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, contrast, group_colors
-from ._tracks import draw_tracks, models_for
+from ._tracks import draw_tracks
 
 
 def _legend(ax, handles, *, title=None, large=False):
@@ -218,7 +219,19 @@ def _rows(ax, data, colors, *, donors=None, replicate=None):
                 )
 
 
-def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options):
+def render(
+    kind,
+    adata,
+    data,
+    gene,
+    groupby,
+    transcript_data,
+    figsize,
+    *,
+    highlight,
+    intron_scale,
+    **options,
+):
     models = models_for(adata, data, gene, transcript_data)
     colors = list(islice(cycle(ISOFORM_COLORS), len(data.ids)))
     colors_by_group = group_colors(adata, groupby, data.groups)
@@ -249,7 +262,11 @@ def render(kind, adata, data, gene, groupby, transcript_data, figsize, **options
     with mpl.rc_context(STYLE):
         fig = plt.figure(figsize=(w, h), layout="none")
         tracks = fig.add_axes([0.16 / w, bottom / h, (left - 0.55) / w, height / h])
-        draw_tracks(tracks, gene, data.ids, models, colors)
+        try:
+            draw_tracks(tracks, gene, data.ids, models, colors, highlight, intron_scale)
+        except Exception:
+            plt.close(fig)
+            raise
         ax = fig.add_axes([left / w, bottom / h, width / w, height / h])
         ax.spines[:].set_visible(False)
         ax.set(xlim=(-0.5, len(labels) - 0.5), yticks=[])

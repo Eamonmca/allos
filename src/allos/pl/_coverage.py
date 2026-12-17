@@ -2,7 +2,7 @@
 
 import logging
 import warnings
-from numbers import Integral, Real
+from numbers import Integral
 from types import SimpleNamespace
 
 import matplotlib as mpl
@@ -16,10 +16,12 @@ from trackplot.file.ReadSegments import ReadSegment
 
 from .. import get
 from .._bam import read_tracks
+from .._events import models_for
 from .._usage import _check_top_n, _select, usage
 from ..transcript_data import TranscriptData
+from ._scale import _scale, validate_scale
 from ._style import MUTED, STYLE, _span, display, group_colors
-from ._tracks import _scale, models_for
+from ._tracks import differences
 
 # Trackplot sets the font manager's log level at import. Respect the caller's setting.
 _logger = logging.getLogger("matplotlib.font_manager")
@@ -176,7 +178,7 @@ def _reads(ax, track, bam, region, graph, locus, color):
     ax.set_axis_off()
 
 
-def _ruler(ax, scale, chrom, strand, compressed):
+def _ruler(ax, scale, chrom, strand, intron_scale):
     ends, x = scale
     a, b = ends[0], ends[-1]
     width = ax.get_position().width * ax.figure.get_figwidth()
@@ -194,7 +196,9 @@ def _ruler(ax, scale, chrom, strand, compressed):
     ax.get_xticklabels()[-1].set_ha("right")
     if chrom.isdecimal() or chrom in {"X", "Y", "M", "MT"}:
         chrom = f"chr{chrom}"
-    note = "     ·     Introns compressed" if compressed else ""
+    note = "     ·     Introns compressed" if intron_scale != 1 else ""
+    if intron_scale == "auto":
+        note = "     ·     Adaptive spacing"
     ax.set_xlabel(
         f"{chrom}:{a + 1:,}–{b:,}  ({strand.replace('-', '−')}){note}", labelpad=7, fontsize=9.4
     )
@@ -248,6 +252,7 @@ def render(
     min_mapq,
     padding,
     intron_scale,
+    highlight,
     palette,
     figsize,
     show,
@@ -258,17 +263,13 @@ def render(
     reads = kind == "read_structures"
     if isinstance(padding, bool) or not isinstance(padding, Integral) or padding < 0:
         raise ValueError("padding must be a non-negative number of bases.")
-    if (
-        isinstance(intron_scale, bool)
-        or not isinstance(intron_scale, Real)
-        or not 0 < intron_scale <= 1
-    ):
-        raise ValueError("intron_scale must be greater than zero and at most one.")
+    validate_scale(intron_scale)
     if reads and max_reads is not None and max_reads == 0:
         raise ValueError("max_reads must be a positive integer or None.")
     models, names = _annotation(
         adata, gene, transcript_data, groupby, groups, transcripts, top_n, layer
     )
+    spans = differences(models, list(names), highlight)
     scale = _scale(models, intron_scale=intron_scale, padding=padding)
     model = next(iter(models.values()))
     chrom = model["chrom"]
@@ -355,10 +356,23 @@ def render(
                     color="#191b20",
                 )
                 y += h + gap
-            _ruler(lane(ruler - 4, 4, "genome"), scale, chrom, strand, intron_scale < 1)
+            _ruler(lane(ruler - 4, 4, "genome"), scale, chrom, strand, intron_scale)
             _models(
                 lane(ruler + 44, 23 * len(names), "models"), models, names, region, graph, locus
             )
+            # Leave every observed depth and alignment unchanged. Mark only the
+            # horizontal positions that differ between the displayed GTF models.
+            for a, b, secondary in spans or ():
+                left_x, right_x = np.interp([a, b], *scale)
+                for ax in [*fig.axes[:-2], fig.axes[-1]]:
+                    ax.axvspan(
+                        left_x,
+                        right_x,
+                        fc="#e69f00",
+                        alpha=0.09 if secondary else 0.22,
+                        ec="none",
+                        zorder=-2,
+                    )
             return display(fig, show, fig.axes)
         except Exception:
             plt.close(fig)

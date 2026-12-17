@@ -443,13 +443,55 @@ For both gene and transcript output, one gene contributes at most one hit per pa
 
 Request `level="transcript"` for effects, concordance and signed volcanoes. Positive ΔPSI means higher usage in the first group. For `signed=True`, the volcano orients gene Δπ using the largest absolute tested transcript shift, with ties resolved by transcript ID. In a two-transcript gene the two shifts are complementary, so the sign depends on which transcript represents the gene. Use the PSI endpoints to interpret the direction. Spatial agreement across adjacent sections is descriptive.
 
+## 13b. Transcript differences
+
+**Draft for review.** [Tutorial 23](tutorials/23_transcript_events.ipynb) applies the same model selection to event tables, diagrams, embeddings and tissue maps.
+
+| Goal | Call |
+| --- | --- |
+| Compare the two highest-usage transcripts | `al.get.transcript_events(adata, "Pkm", "cell_type")` |
+| Compare a specified pair from a standalone GTF | `al.get.transcript_events(td, "Myl6", transcripts=[first, second])` |
+| Inspect the actual exonic differences | `al.pl.transcripts(td, "Myl6", highlight=True)` |
+| Colour only mutually exclusive exons | `al.pl.isoform_heatmap(adata, "Pkm", "cell_type", highlight="MXE")` |
+| Interpret gene-level hits | `al.get.switch_events(adata, tx, min_delta=0.15)` |
+
+### What is compared
+
+The event approach draws on Robert Wang’s [FindAltTSEvents](https://github.com/Xinglab/TEQUILA-seq/blob/d3fc723701cb2a3d43de8b9a5bda87693808112c/scripts/FindAltTSEvents.py) from the Xing Lab. The implementation uses the existing Allos pairwise classifier in [diu_events.py](../legacy/allos/diu_events.py). Each model follows its annotated exons in transcription order. A bubble starts where the two paths diverge and ends at their next shared boundary of the same type. The classifier uses only those two paths and keeps their original terminal coordinates. Alternative routes combining junctions across transcripts are excluded.
+
+The returned DataFrame has one row per local difference per pair. Coordinates are zero-based, half-open. `start` and `end` bound the comparison. `regions` gives the precise exonic intervals that differ. `junctions_a` and `junctions_b` list the contributing introns. Identical exon chains give an empty table even when the CDS annotations differ. An event ID is independent of transcript order and local to the same genome reference. Use the same assembly and annotation when matching tables.
+
+| Code | Structural interpretation |
+| --- | --- |
+| SE, RI | Cassette exon or retained intron |
+| A5SS, A3SS | Alternative donor or acceptor, respecting strand |
+| MXE | Non-overlapping internal alternatives in this pair |
+| AFE, ALE | Distinct first or last exons |
+| TSS, TES | Overlapping terminal exons with different 5′ or 3′ boundaries |
+| COMPLEX | Paths outside the simple categories |
+
+MXE describes a pair. A third annotated isoform may contain both exons. An annotated boundary difference alone cannot establish initiation, polyadenylation or an experimentally supported UTR change. A different stop codon can change the UTR while leaving the RNA sequence in both molecules. To examine evidence, inspect the aligned blocks and junctions in the matching BAM and check end support separately.
+
+### Spacing and highlighting
+
+All grouped isoform plots, both map layouts and `al.pl.transcripts` share the same exon axis. Use the same `groupby`, `groups`, `transcripts` or `top_n` across views. With counts the default is the top two by mean usage over covered groups or observations. A standalone GTF uses annotation order. Set `top_n=None` for every pair. Pairwise tables grow quadratically with transcript count.
+
+Full colour remains the default. `highlight=True` mutes sequence present in every displayed model. End extensions receive a lighter tint if a separate internal change is present. An explicit event code gives only that event full emphasis. At least two selected models with annotation are required for highlighting. Each colour marks a location where the selected models differ. Shading over aligned reads identifies the reference interval to inspect and conveys no extra read support.
+
+`intron_scale="auto"` assigns space according to the typical local exon size, reserves room for tiny intervals and limits the space occupied by long gaps. A terminal extension gets less space when an internal change competes with it. These widths are schematic. A numeric scale from just above zero to one compresses shared introns by that factor and preserves relative exonic lengths. Use 1 for genomic distance. Coverage and read structures retain their historical default of 0.3. Their locus includes all measured models, and the same transform applies to every track. All counts and event coordinates are computed before display scaling.
+
+### Link a switch to its candidate events
+
+Use the full `level="transcript"` output from one SwitchSearch call and the corresponding input feature panel. The default threshold is an adjusted gene P value ≤ 0.05 and Δπ ≥ 0.10. Pooling uses aggregate PSI, while pseudobulk defaults to mean replicate PSI. `effect="pooled"` selects pooled effects for a pseudobulk test. A gain means higher usage in the second group, so its original first-minus-second ΔPSI is negative.
+
+Each increase is matched to decreases in proportion to their size. The smaller total after filtering limits the mass allocated. Each pair splits its share equally over its local differences. Contributions below `min_delta_psi=0.01` can leave a REMAINDER. Missing models and identical exon chains are UNRESOLVED. Inspect `status` for the reason. Sum `event_weight + unassigned_weight` once across the rows of a gene and contrast to recover the total shift, half the sum of absolute changes. This can exceed Δπ. Pair masses repeat across event rows. The allocation is descriptive, and `source_gene_fdr` refers only to the original gene test. Display emphasis has no effect on this calculation.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 13b. Event interpretation | `diu_events` | How should opposing isoforms be matched and structural events reported? |
 | 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
 | 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 

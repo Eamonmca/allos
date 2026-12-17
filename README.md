@@ -104,6 +104,20 @@ print(clta.transcript_lengths_table())
 
 The [transcript tutorial](docs/tutorials/04_transcript_data.ipynb) shows how to use a standalone GTF and save the matched models. A FASTA is optional and stays external.
 
+### Compare transcript structures
+
+```python
+spots = al.datasets.mouse_spatial(annotate=True)
+events = al.get.transcript_events(spots, "Snap25", "region")
+print(events[["event_type", "regions"]])
+al.pl.transcripts(spots, "Snap25", "region", highlight=True)
+al.pl.isoform_heatmap(spots, "Snap25", "region", highlight="MXE")
+```
+
+Allos shows two full-colour structures by default. Set `highlight=True` to colour the differing exonic bases and mute shared sequence. When internal splicing also differs, overlapping end extensions use a lighter tint. Use an event code such as `"SE"` for a cassette exon or `"TES"` for a 3′ boundary. Adaptive spacing is schematic. Pass `intron_scale=1` for true genomic distance.
+
+[Tutorial 23](docs/tutorials/23_transcript_events.ipynb) follows these changes into the tissue and checks them against read coverage. For a pooled or pseudobulk SwitchSearch table returned with `level="transcript"`, use `al.get.switch_events(adata, results)`. [Event definitions and assumptions](docs/migration.md#13b-transcript-differences) are available for review.
+
 ## Check count quality before annotation
 
 Start with the unlabelled seven-gene spatial example. No GTF is needed for count summaries or filtering.
