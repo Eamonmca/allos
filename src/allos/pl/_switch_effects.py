@@ -81,7 +81,7 @@ def render(rows, pair, *, figsize):
             label(i, symbols[i], x, dy, 9.5, left=True, style="italic", weight=weight)
             label(i, ids[i], x, -5 - 5 * symbols[i].count("\n"), 7.6, MUTED, left=True)
             if row.leader:
-                label(i, "◆", x - 12, 0, 7.5, left=True)
+                label(i, "♦", x - 12, 0, 7.5, left=True)
             d = 100 * row.delta_psi
             change = f"{d:+.1g}" if 0 < abs(d) < 0.05 else f"{d:+.1f}"
             change = change.replace("-", "−") if d else "0.0"
@@ -95,7 +95,7 @@ def render(rows, pair, *, figsize):
         fig.text(
             0.12 / width,
             0.13 / height,
-            "◆  Leading isoform changed      Bold genes pass the screen      ΔPSI = first − second",
+            "♦  Leading isoform changed      Bold genes pass the screen      ΔPSI = first − second",
             fontsize=8 * scale,
             color=MUTED,
         )

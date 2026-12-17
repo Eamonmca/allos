@@ -160,3 +160,57 @@ def density_scale(fig, axes, meshes, label):
     bar.ax.tick_params(length=0, colors=MUTED, labelsize=8, pad=4)
     bar.set_label(f"{label} per bin", fontsize=8.5)
     bar.outline.set_visible(False)
+
+
+def figure_style(font=None, *, font_dir=None):
+    """Return a Matplotlib context for editable SVG and embedded TrueType PDF text.
+
+    Use ``with al.pl.figure_style("Arial"):`` around both plotting and saving.
+    An explicit family must be installed or available in font_dir. If omitted,
+    prefer Arial, then Liberation Sans, then DejaVu Sans. Local font registration
+    lasts for the Python session. Plot preferences are restored on context exit.
+    """
+    from pathlib import Path
+
+    import matplotlib as mpl
+    from matplotlib import font_manager as fm
+
+    if font_dir is not None:
+        directory = Path(font_dir).expanduser()
+        if not directory.is_dir():
+            raise ValueError(f"font_dir is not a directory: {directory}")
+        known = {Path(f.fname).resolve() for f in fm.fontManager.ttflist}
+        for path in directory.iterdir():
+            if path.suffix.lower() in {".ttf", ".otf"} and path.resolve() not in known:
+                fm.fontManager.addfont(path)
+    families = {face.name.casefold(): face.name for face in fm.fontManager.ttflist}
+    if font is None:
+        font = next(
+            f for f in ("Arial", "Liberation Sans", "DejaVu Sans") if f.casefold() in families
+        )
+    if not isinstance(font, str) or font.casefold() not in families:
+        raise ValueError(f"Font {font!r} is unavailable. Install it or pass font_dir.")
+    family = families[font.casefold()]
+    return mpl.rc_context(
+        {
+            "font.family": [family],
+            "font.sans-serif": [family],
+            "svg.fonttype": "none",
+            "pdf.fonttype": 42,
+            "pdf.use14corefonts": False,
+            "mathtext.fontset": "custom",
+            "mathtext.fallback": None,
+            **{
+                f"mathtext.{key}": family + suffix
+                for key, suffix in {
+                    "rm": "",
+                    "sf": "",
+                    "tt": "",
+                    "cal": "",
+                    "it": ":italic",
+                    "bf": ":bold",
+                    "bfit": ":italic:bold",
+                }.items()
+            },
+        }
+    )

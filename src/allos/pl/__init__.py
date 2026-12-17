@@ -9,6 +9,8 @@ ones. Models come from the AnnData or a standalone TranscriptData.
 Use highlight=True to colour differing exonic bases or an event code such
 as "SE" for one kind of difference. Full colour is the default. Adaptive
 spacing is schematic. Pass intron_scale=1 for genomic distance.
+Use label_event="SE" in transcripts or grouped plots to annotate the
+length of a single cassette exon, even when both tracks are in full colour.
 """
 
 from __future__ import annotations
@@ -22,7 +24,25 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
+    from ._overview import gene_body_coverage, qc_overview
+    from ._profiles import coverage_tracks
+    from ._regions import group_embedding
+    from ._style import figure_style
+
+_PUBLIC = {
+    "qc_overview": ("_overview", "qc_overview"),
+    "gene_body_coverage": ("_overview", "gene_body_coverage"),
+    "group_embedding": ("_regions", "group_embedding"),
+    "coverage_tracks": ("_profiles", "coverage_tracks"),
+    "figure_style": ("_style", "figure_style"),
+}
+
 __all__ = [
+    "qc_overview",
+    "gene_body_coverage",
+    "group_embedding",
+    "coverage_tracks",
+    "figure_style",
     "transcripts",
     "switch_matrix",
     "switch_volcano",
@@ -53,6 +73,19 @@ __all__ = [
 
 def _renderer(module="_render", function="render"):
     return getattr(import_module(f".{module}", __name__), function)
+
+
+def __getattr__(name):
+    """Expose the actual signatures and docstrings without importing Matplotlib at startup."""
+    if name not in _PUBLIC:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = _renderer(*_PUBLIC[name])
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()).union(__all__))
 
 
 def _plot(
@@ -101,6 +134,9 @@ def transcripts(
     layer="counts",
     highlight=False,
     intron_scale="auto",
+    label_event=None,
+    ax=None,
+    show_axis=True,
     figsize=None,
 ) -> Figure:
     """Plot annotated exon structures alone, using the same selection as transcript_events.
@@ -111,6 +147,11 @@ def transcripts(
     but do not count as exon differences. Adaptive spacing is schematic.
     Numeric intron_scale in (0,1] preserves exon lengths and shortens introns
     by a fixed factor. Use 1 for an uncompressed genomic axis.
+    Supply ax to place tracks in an existing figure. Set show_axis=False
+    for compact rows with transcript IDs and lengths in nucleotides.
+    label_event="SE" marks the length of the differing region for a single
+    cassette exon. This works independently of highlight. Choose a code
+    with one distinct exonic region among the selected transcripts.
     """
     return _renderer("_tracks", "standalone")(
         adata,
@@ -123,6 +164,9 @@ def transcripts(
         layer=layer,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
+        ax=ax,
+        show_axis=show_axis,
         figsize=figsize,
     )
 
@@ -135,6 +179,7 @@ def isoform_heatmap(
     transcript_data=None,
     highlight=False,
     intron_scale="auto",
+    label_event=None,
     transcripts=None,
     top_n=2,
     groups=None,
@@ -162,6 +207,7 @@ def isoform_heatmap(
         figsize,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
         cmap=cmap,
         show_percentages=show_percentages,
         add_gex_band=add_gex_band,
@@ -176,6 +222,7 @@ def isoform_dotplot(
     transcript_data=None,
     highlight=False,
     intron_scale="auto",
+    label_event=None,
     transcripts=None,
     top_n=2,
     groups=None,
@@ -201,6 +248,7 @@ def isoform_dotplot(
         figsize,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
         cmap=cmap,
         psi_threshold=psi_threshold,
     )
@@ -215,6 +263,7 @@ def isoform_replicates(
     transcript_data=None,
     highlight=False,
     intron_scale="auto",
+    label_event=None,
     transcripts=None,
     top_n=2,
     groups=None,
@@ -239,6 +288,7 @@ def isoform_replicates(
         figsize,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
         replicate=replicate,
     )
 
@@ -251,6 +301,7 @@ def isoform_stacked_bar(
     transcript_data=None,
     highlight=False,
     intron_scale="auto",
+    label_event=None,
     transcripts=None,
     top_n=2,
     groups=None,
@@ -272,6 +323,7 @@ def isoform_stacked_bar(
         figsize,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
         show_percentages=show_percentages,
     )
 
@@ -284,6 +336,7 @@ def isoform_violin(
     transcript_data=None,
     highlight=False,
     intron_scale="auto",
+    label_event=None,
     transcripts=None,
     top_n=2,
     groups=None,
@@ -308,6 +361,7 @@ def isoform_violin(
         figsize,
         highlight=highlight,
         intron_scale=intron_scale,
+        label_event=label_event,
     )
 
 
@@ -326,6 +380,7 @@ def isoform_embedding(
     top_n=2,
     layer="counts",
     layout="above",
+    compact=False,
     show_transcripts=True,
     cmap=None,
     size=None,
@@ -345,6 +400,7 @@ def isoform_embedding(
     Show two transcripts by default, top_n=None for all, or transcripts for
     exact IDs in display order. Optional groupby affects ranking only. Set
     layout="left" for rows or "above" for a grid with models over the maps.
+    Use compact=True to centre transcript IDs and shorten the support labels.
     Use an attached GTF or pass transcript_data. Without models, show IDs.
     Pass ax for one map without structure. show=False returns the map axes.
     """
@@ -360,6 +416,7 @@ def isoform_embedding(
         top_n=top_n,
         layer=layer,
         layout=layout,
+        compact=compact,
         show_transcripts=show_transcripts,
         highlight=highlight,
         intron_scale=intron_scale,
@@ -386,6 +443,7 @@ def isoform_density(
     top_n=2,
     layer="counts",
     layout="above",
+    compact=False,
     show_transcripts=True,
     cmap=None,
     size=None,
@@ -418,6 +476,7 @@ def isoform_density(
         top_n=top_n,
         layer=layer,
         layout=layout,
+        compact=compact,
         show_transcripts=show_transcripts,
         highlight=highlight,
         intron_scale=intron_scale,
@@ -869,6 +928,8 @@ def switch_volcano(
     top_n=5,
     ncols=3,
     max_log=None,
+    compact=False,
+    labels=None,
     figsize=None,
 ) -> Figure:
     """Plot gene Δπ against the original gene-level BH adjustment for each pair.
@@ -879,6 +940,8 @@ def switch_volcano(
     This direction depends on the selected transcript. The default Δπ is unsigned.
     Annotate up to top_n hits per pair, smallest q first. Values beyond max_log
     and numerical zeros are drawn at the cap. See get.switch_matrix for hit rules.
+    Set compact=True for a single publication row (up to ncols pairs).
+    labels maps group names to short display names without changing the contrasts.
     """
     import numpy as np
 
@@ -908,6 +971,8 @@ def switch_volcano(
         ncols=ncols,
         signed=signed,
         max_log=max_log,
+        compact=compact,
+        labels=labels,
         figsize=figsize,
     )
 

@@ -271,6 +271,35 @@ fig.savefig("Clta.svg", bbox_inches="tight")
 
 Use the same arguments with `al.pl.isoform_dotplot`, `al.pl.isoform_stacked_bar` and `al.pl.isoform_violin`. For samples in `adata.obs["sample"]`, add `replicate="sample"` to `al.pl.isoform_replicates`. Each plot returns a Matplotlib figure. The [plotting notes](docs/migration.md#4-basic-isoform-plots) explain the two-transcript default and how counts are pooled.
 
+### Publication plots
+
+[Run the publication tutorial](docs/tutorials/24_publication_plots.ipynb) for examples using the bundled alignments, E18 cells and spatial brain sections. Keep both plotting and saving inside the context. It restores Matplotlib settings when you leave it.
+
+```python
+import allos as al
+
+cells = al.datasets.mouse_e18("umap", annotate=True)
+shared = cells[:, cells.varm["allos_measured"].all(axis=1)].copy()
+ids = ["ENSMUST00000218127.1", "ENSMUST00000164181.1"]
+with al.pl.figure_style():  # pass "Arial" to require it, or font_dir for local fonts
+    fig = al.pl.isoform_heatmap(shared, "Myl6", "cell_type", transcripts=ids, label_event="SE")
+    fig.savefig("Myl6.svg")
+    fig.savefig("Myl6.pdf")
+```
+
+The example keeps full colour and labels the 45-nt cassette exon. Add `highlight="SE"` to mute shared sequence. Usage here is relative to the transcripts measured in both inputs. For a panel in a larger figure, `al.pl.transcripts(shared, "Myl6", transcripts=ids, ax=ax, show_axis=False)` places the models on your axes.
+
+| Task | Public call |
+| --- | --- |
+| Compare annotated transcript counts to short-read genes matched by observation name | `al.pl.qc_overview(long_reads, reference, gene_body=profiles)` |
+| Draw precomputed 5′ to 3′ profiles with a 3′/5′ ratio | `al.pl.gene_body_coverage(profiles)` |
+| Colour an embedding or compare tissue sections | `al.pl.group_embedding(data, "region", basis="spatial", splitby="section")` |
+| Show counts or density with shorter transcript captions | `al.pl.isoform_embedding(data, "Clta", basis="spatial", compact=True)` or `al.pl.isoform_density` |
+| Draw depth and junctions from tables | `al.pl.coverage_tracks(data, "Myl6", depth=depth, junctions=junctions)` |
+| Fit several gene screens into one row | `al.pl.switch_volcano(results, pairs=pairs, ncols=len(pairs), compact=True)` |
+
+For paired QC use a raw count layer on both objects. The optional profile table has positions 0–100 as rows and samples as columns. For locus-level tracks use genomic positions as the depth index, groups as columns, and `group`, `start`, `end`, `count` for zero-based half-open junctions. For BAM files continue to use `al.pl.coverage`.
+
 ### Map transcripts in tissue and on a UMAP
 
 Install the `[scanpy]` extra for these plots. The [coordinate tutorial](docs/tutorials/09_coordinate_plots.ipynb) runs offline with the bundled data.

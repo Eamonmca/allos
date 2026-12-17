@@ -10,7 +10,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from .._events import models_for
-from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, contrast, group_colors
+from ._style import INK, ISOFORM_COLORS, MUTED, OTHER, STYLE, _span, contrast, group_colors
 from ._tracks import draw_tracks
 
 
@@ -126,6 +126,7 @@ def _stacked(ax, data, colors, show_percentages):
     ax.set_ylim(0, 1)
     ax.set_yticks([0, 0.5, 1], ["0", "0.5", "1"])
     ax.yaxis.tick_right()
+    width = ax.bbox.width / ax.figure.dpi / len(data.groups)
     rows = list(data.psi)
     if data.other is not None:
         rows.append(data.other)
@@ -144,7 +145,7 @@ def _stacked(ax, data, colors, show_percentages):
                     color=contrast(mpl.colors.to_rgb(color)),
                     ha="center",
                     va="center",
-                    fontsize=8,
+                    fontsize=min(8, max(6, width * 25)),
                 )
         bottom += values
     for j in np.flatnonzero(np.isnan(bottom)):
@@ -230,6 +231,7 @@ def render(
     *,
     highlight,
     intron_scale,
+    label_event=None,
     **options,
 ):
     models = models_for(adata, data, gene, transcript_data)
@@ -252,18 +254,43 @@ def render(
     # Reserve the same space for scales in every plot, including tight SVG exports.
     right, top = 0.9, 0.94
     w, h = left + width + right, height + bottom + top
+    compact = False
     if figsize is not None:
         w, h = figsize
         if w <= right or h <= bottom + top:
             raise ValueError("Increase figsize to leave room for the plot and its labels.")
         factor = (w - right) / (left + width)
         width, left = width * factor, left * factor
+        # On a narrow page keep the IDs readable and omit the secondary
+        # spliced length before sacrificing space for the data columns.
+        id_width = _span(data.ids, 8.5)
+        compact = left - 0.55 < max(2.16, id_width + 0.58)
+        if compact:
+            left = max(left, 0.55 + max(2.16, id_width + 0.10))
+            width = w - left - right
+            if width < 0.18 * len(labels):
+                raise ValueError("Increase figsize to fit transcript IDs and data columns.")
+            if not rotate and _span(labels, 8.5) + 0.05 > width / len(labels):
+                rotate = True
+                bottom += _span(labels, 8.5) * 0.71
         height = h - bottom - top
+        if height <= 0:
+            raise ValueError("Increase figsize to fit the rotated group labels.")
     with mpl.rc_context(STYLE):
         fig = plt.figure(figsize=(w, h), layout="none")
         tracks = fig.add_axes([0.16 / w, bottom / h, (left - 0.55) / w, height / h])
         try:
-            draw_tracks(tracks, gene, data.ids, models, colors, highlight, intron_scale)
+            draw_tracks(
+                tracks,
+                gene,
+                data.ids,
+                models,
+                colors,
+                highlight,
+                intron_scale,
+                label_event=label_event,
+                compact=compact,
+            )
         except Exception:
             plt.close(fig)
             raise

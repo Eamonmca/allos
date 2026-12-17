@@ -86,7 +86,7 @@ class _Labels(Artist):
                 break
 
 
-def _panel(ax, frame, top_n):
+def _panel(ax, frame, top_n, compact):
     """Draw all genes, distinguishing leader changes only among hits."""
     points = frame[["x", "y"]].to_numpy()
     hit = frame.hit.to_numpy(bool)
@@ -102,9 +102,9 @@ def _panel(ax, frame, top_n):
                 ax.scatter(
                     *points[keep].T,
                     color=color,
-                    s=size * (1.45 if symbol == "^" else 1),
+                    s=size * (0.68 if compact else 1) * (1.45 if symbol == "^" else 1),
                     marker=symbol,
-                    linewidths=0.45,
+                    linewidths=0.29 if compact else 0.45,
                     edgecolors="white",
                     alpha=0.85 if color == OTHER else 0.96,
                     rasterized=keep.sum() > 2000,
@@ -117,11 +117,29 @@ def _panel(ax, frame, top_n):
         )
         ax.add_artist(_Labels(ax, points, ranked.gene_symbol.head(top_n).items()))
     count = f"{hit.sum():,} {'hit' if hit.sum() == 1 else 'hits'} · {len(frame):,} tested"
-    ax.text(0, 1.005, count, transform=ax.transAxes, va="bottom", color=MUTED, fontsize=8)
+    ax.text(
+        0.5 if compact else 0,
+        1.005,
+        count,
+        transform=ax.transAxes,
+        va="bottom",
+        ha="center" if compact else "left",
+        color=MUTED,
+        fontsize=9 if compact else 8,
+    )
 
 
-def render(genes, pairs, *, fdr, min_delta, top_n, ncols, signed, max_log, figsize):
+def render(
+    genes, pairs, *, fdr, min_delta, top_n, ncols, signed, max_log, figsize, compact, labels
+):
     """Render a grid using effects and calls computed once for the selected contrasts."""
+    from collections.abc import Mapping
+
+    if compact and len(pairs) > ncols:
+        raise ValueError("A compact row requires ncols at least as large as the number of pairs.")
+    if labels is not None and not isinstance(labels, Mapping):
+        raise ValueError("labels must map groups to display names.")
+    names = labels or {}
     threshold = -np.log10(fdr)
     if max_log is not None and (not np.isfinite(max_log) or max_log <= 0 or max_log < threshold):
         raise ValueError("max_log must be positive, finite and include the FDR threshold.")
@@ -138,29 +156,51 @@ def render(genes, pairs, *, fdr, min_delta, top_n, ncols, signed, max_log, figsi
     cols = min(ncols, len(pairs))
     rows = ceil(len(pairs) / cols)
     width = 4.95 if cols == 1 else 3.28 * cols + 0.55
+    if compact:
+        width = max(4.5, 2.35 * cols + 0.6)
     size = figsize or (width, 2.98 * rows + 0.64)
+    if compact and (size[0] < max(3.55, 1.65 * cols + 0.65) or size[1] < 2.55):
+        raise ValueError("Increase figsize for the compact volcano row.")
     with mpl.rc_context(QC_STYLE):
         fig, axes = plt.subplots(
             rows, cols, figsize=size, layout="constrained", squeeze=False, sharex=True, sharey=True
         )
-        fig.get_layout_engine().set(h_pad=0.075)
+        if compact:
+            fig.set_layout_engine("none")
+            w, h = size
+            gap = 0.15
+            aw = (w - 0.79 - gap * (cols - 1)) / cols
+            for i, axis in enumerate(axes.flat):
+                axis.set_position([(0.69 + i * (aw + gap)) / w, 0.64 / h, aw / w, 1 - 1.72 / h])
+        else:
+            fig.get_layout_engine().set(h_pad=0.075)
         for i, ax in enumerate(axes.flat):
             if i >= len(pairs):
                 ax.set_visible(False)
                 continue
             pair = tuple(pairs[i])
             chars = max(10, int((size[0] / cols - 0.52) * 11))
-            title = " vs ".join(map(str, pair))
+            left, right = (str(names.get(g, g)) for g in pair)
+            title = f"{left} vs {right}"
             if len(title) > chars:
-                title = f"{fill(str(pair[0]), chars)} vs\n{fill(str(pair[1]), chars)}"
+                title = f"{fill(left, chars)} vs\n{fill(right, chars)}"
             ax.set_title(
-                title, fontsize=9.4, loc="left", pad=15, linespacing=1.15, parse_math=False
+                title,
+                fontsize=10.6 if compact else 9.4,
+                loc="center" if compact else "left",
+                pad=17 if compact else 15,
+                weight="bold" if compact else None,
+                linespacing=1.15,
+                parse_math=False,
             )
             clean_axis(ax, grid="y" if pair in groups else None)
             ax.set_xlim((-1.07 if signed else -0.035) * xmax, 1.07 * xmax)
             ax.set_ylim(-0.045 * limit, 1.15 * limit)
             ax.xaxis.set_major_locator(MaxNLocator(nbins=6, steps=[1, 1.5, 2, 2.5, 5, 10]))
             ax.yaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
+            if compact:
+                ax.xaxis.set_major_locator(MaxNLocator(nbins=3, steps=[1, 2, 2.5, 5, 10]))
+                ax.tick_params(labelsize=9.1, pad=4)
             if i + cols >= len(pairs):
                 ax.tick_params(labelbottom=True)
             if pair not in groups:
@@ -172,10 +212,19 @@ def render(genes, pairs, *, fdr, min_delta, top_n, ncols, signed, max_log, figsi
             ax.axhline(threshold, **rule)
             for x in {100 * min_delta, -100 * min_delta} if signed else [100 * min_delta]:
                 ax.axvline(x, **rule)
-            _panel(ax, frame.iloc[groups[pair]].reset_index(drop=True), top_n)
+            _panel(ax, frame.iloc[groups[pair]].reset_index(drop=True), top_n, compact)
         xlabel = "Signed Δπ (pp) · top ΔPSI, first − second" if signed else "Δπ (percentage points)"
-        fig.supxlabel(xlabel, fontsize=9)
-        fig.supylabel("−log₁₀(adjusted p)", fontsize=9)
+        if compact:
+            fig.supxlabel(
+                ("Signed " if signed else "") + "Δπ (percentage points)",
+                x=0.5 + 0.24 / w,
+                y=0.14 / h,
+                fontsize=10.3,
+            )
+            axes[0, 0].set_ylabel("−log$_{10}$(adjusted p)", fontsize=10.2)
+        else:
+            fig.supxlabel(xlabel, fontsize=9)
+            fig.supylabel("−log$_{10}$(adjusted p)", fontsize=9)
         labels = [
             (OTHER, "o", "Other genes"),
             (BLUE, "o", "Hit"),
@@ -189,10 +238,11 @@ def render(genes, pairs, *, fdr, min_delta, top_n, ncols, signed, max_log, figsi
         ]
         fig.legend(
             handles=handles,
-            loc="outside upper center",
+            loc="upper right" if compact else "outside upper center",
             ncols=len(labels) if size[0] >= 1.3 * len(labels) else 2,
             frameon=False,
-            fontsize=8,
+            fontsize=9 if compact else 8,
+            handlelength=1 if compact else 2,
             columnspacing=1.1,
             handletextpad=0.2,
         )

@@ -93,7 +93,7 @@ def _key(fig, artist, metric, ticks, labels, **placement):
     bar.ax.set_title(_LABELS[metric], fontsize=9.5, pad=5, color=INK)
 
 
-def _support(raw, unit):
+def _support(raw, unit, compact=False):
     """Report detection over eligible observations without rounding rare events to zero."""
     n = len(raw)
     if not n:
@@ -104,13 +104,15 @@ def _support(raw, unit):
         pct = "<1%"
     elif 0 < (n - detected) * 100 < n:
         pct = ">99%"
+    if compact:
+        return f"{total:,} count{'s' if total != 1 else ''}", f"{pct} of {unit}"
     return (
         f"{total:,} count{'s' if total != 1 else ''}",
         f"Detected in {detected:,}/{n:,} {unit if n != 1 else unit.removesuffix('s')} ({pct})",
     )
 
 
-def _track(ax, tid, color, models, scale, support, left, spans):
+def _track(ax, tid, color, models, scale, support, left, spans, compact):
     """Centre the exon midline at y=0, including in the left-hand layout."""
     ax.set(xlim=(0, 1), ylim=(0.5, -0.5))
     ax.set_axis_off()
@@ -118,10 +120,21 @@ def _track(ax, tid, color, models, scale, support, left, spans):
     label_y, y = (-0.48, 0.55) if left else (-0.35, 0.46)
     if scale is None:
         label_y, y = -0.06, 0.07
-    ax.text(0, label_y, tid, va="bottom", fontsize=9.5, color=INK)
+    ax.text(
+        0.5 if compact else 0,
+        label_y,
+        tid,
+        va="bottom",
+        fontsize=9.5,
+        color=INK,
+        ha="center" if compact else "left",
+    )
     if model is not None:
         length = np.diff(model["exons"], axis=1).sum() / 1000
-        ax.text(1, label_y, f"{length:.2f} kb", ha="right", va="bottom", fontsize=8.5, color=MUTED)
+        if not compact:
+            ax.text(
+                1, label_y, f"{length:.2f} kb", ha="right", va="bottom", fontsize=8.5, color=MUTED
+            )
         draw_model(ax, model, color, scale, spans=spans)
     elif scale is not None:
         ax.text(0.5, 0, "No GTF match", color=MUTED, va="center", ha="center", fontsize=8.5)
@@ -154,7 +167,7 @@ def _heading(fig, gene, models, scale, artist, legend, intron_scale):
     _key(fig, artist, *legend, cax=cax)
 
 
-def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsize):
+def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsize, compact):
     """Return a map and track rectangle per transcript, in physical inches."""
     left = layout == "left"
     n = len(ids)
@@ -165,11 +178,16 @@ def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsiz
     label_width = max(
         3.15, 0.95 + _span(ids, 9.5), 0.23 + _span([" ".join(pair) for pair in support], 8.25)
     )
+    if compact:
+        margin, gap = 0.17, 0.34
+        label_width = max(
+            1.7, _span(ids, 9.5) + 0.04, _span([" ".join(pair) for pair in support], 8.25) + 0.12
+        )
     side = label_width + gap if left else 0
     if left:
         panel = 2.25 if n > 1 else 2.55
     else:
-        panel = max(label_width, 3.35 if cols > 1 else 4.15)
+        panel = max(label_width, 2.15 if compact else 3.35 if cols > 1 else 4.15)
     top, bottom = 0.77, 0.37 if note else 0.10
     row_gap = 0.14 if left else 0.20
     extra = top + bottom + (rows - 1) * row_gap + (0 if left else rows * strip)
@@ -195,7 +213,8 @@ def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsiz
             )
         )
 
-    divider(0.69)
+    if not compact:
+        divider(0.69)
     panels = []
     for i in range(n):
         row, col = divmod(i, cols)
@@ -207,9 +226,10 @@ def _layout(gene, ids, layout, scale, aspect, support, note, unavailable, figsiz
             if row:
                 divider(y - row_gap / 2)
         else:
-            track = box(x, y + strip / 2 - 0.33, mw, 0.66)
+            track = box(x, y + (0 if compact else strip / 2 - 0.33), mw, 0.66)
             y += strip
-        panels.append((track, box(x, y, mw, mh)))
+        pad = 0.15 if compact and not left else 0
+        panels.append((track, box(x - pad, y, mw + 2 * pad, mh)))
     if unavailable:
         swatch = Line2D([], [], linestyle="none", marker="o", color=_MISSING, markersize=6)
         fig.legend(
@@ -249,6 +269,7 @@ def render(
     show,
     highlight,
     intron_scale,
+    compact=False,
     density=None,
 ):
     if layout not in ("above", "left"):
@@ -302,11 +323,11 @@ def render(
     with mpl.rc_context(STYLE):
         if ax is None:
             support = [
-                _support(counts[np.isfinite(colours)], unit)
+                _support(counts[np.isfinite(colours)], unit, compact)
                 for counts, colours in zip(data.counts.T, values.T, strict=True)
             ]
             fig, panels = _layout(
-                gene, data.ids, layout, scale, aspect, support, note, unavailable, figsize
+                gene, data.ids, layout, scale, aspect, support, note, unavailable, figsize, compact
             )
         else:
             fig, panels = ax.figure, [(None, None)]
@@ -324,6 +345,7 @@ def render(
                         support[i],
                         layout == "left",
                         spans,
+                        compact,
                     )
                     target = fig.add_axes(panel, label=f"map-{i}")
                 else:
