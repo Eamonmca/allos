@@ -1,0 +1,140 @@
+{
+  "format": "allos.protein_data",
+  "schema_version": 1,
+  "proteins": [
+    {
+      "protein_id": "ENSMUSP00000151693.1",
+      "sequence": "MCDFTEDQTAEFKEAFQLFDRTGDGKILYSQCGDVMRALGQNPTNAEVLKVLGNPKSDEMNVKVLDFEHFLPMLQTVAKNKDQGTYEDYVEGLRVFDKEGNGTVMGAEIRHVLVTLGEKMTEEEVEMLVAGHEDSNGCINYEAFVRHILSG",
+      "name": "Myl6-206",
+      "gene_name": "Myl6",
+      "taxon_id": 10090,
+      "transcript_ids": [
+        "ENSMUST00000218127.1"
+      ],
+      "transcript_names": {
+        "ENSMUST00000218127.1": "Myl6-206"
+      },
+      "length": 151,
+      "sequence_sha256": "8ba678e4337f266e39dcc2fd00a8f20a57dfe8018da5ca14094a3cdf6e6c9d47",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000218127.1",
+        "version": "102"
+      },
+      "created_at": "2026-12-16T10:02:15.323828+00:00"
+    },
+    {
+      "protein_id": "ENSMUSP00000128803.1",
+      "sequence": "MCDFTEDQTAEFKEAFQLFDRTGDGKILYSQCGDVMRALGQNPTNAEVLKVLGNPKSDEMNVKVLDFEHFLPMLQTVAKNKDQGTYEDYVEGLRVFDKEGNGTVMGAEIRHVLVTLGEKMTEEEVEMLVAGHEDSNGCINYEELVRMVLNG",
+      "name": "Myl6-201",
+      "gene_name": "Myl6",
+      "taxon_id": 10090,
+      "transcript_ids": [
+        "ENSMUST00000164181.1"
+      ],
+      "transcript_names": {
+        "ENSMUST00000164181.1": "Myl6-201"
+      },
+      "length": 151,
+      "sequence_sha256": "0f99a39d1b50148f76797a257dcd07da0eaab25f2dbaaace7ca53424792972eb",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000164181.1",
+        "version": "102"
+      },
+      "created_at": "2026-12-16T10:02:15.324129+00:00"
+    }
+  ],
+  "annotations": [
+    {
+      "annotation_id": "22600d14-4f0b-45ce-a666-6bf889ce9b76",
+      "protein_id": "ENSMUSP00000151693.1",
+      "label": "Variable residues",
+      "feature_type": "comparison",
+      "start": 143,
+      "end": 150,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "8ba678e4337f266e39dcc2fd00a8f20a57dfe8018da5ca14094a3cdf6e6c9d47",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000218127.1",
+        "version": "102"
+      },
+      "evidence": {
+        "reference": "ENSMUST00000164181.1",
+        "taxon_id": 10090,
+        "method": "Pairwise comparison of equal-length CDS translations",
+        "actor": "Allos",
+        "mapping": "First through last mismatch, including conserved positions between them.",
+        "positions": [
+          143,
+          144,
+          147,
+          148,
+          150
+        ],
+        "input_coordinates": {
+          "start": 143,
+          "end": 150,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion; biological mapping not yet accepted",
+          "time": "2026-12-16T10:02:15.324408+00:00"
+        }
+      ]
+    },
+    {
+      "annotation_id": "37b8da35-9336-41b5-8bf8-a7c8799782b8",
+      "protein_id": "ENSMUSP00000128803.1",
+      "label": "Variable residues",
+      "feature_type": "comparison",
+      "start": 143,
+      "end": 150,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "0f99a39d1b50148f76797a257dcd07da0eaab25f2dbaaace7ca53424792972eb",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/",
+        "title": "Mouse GRCm38 CDS translation",
+        "locator": "ENSMUST00000164181.1",
+        "version": "102"
+      },
+      "evidence": {
+        "reference": "ENSMUST00000218127.1",
+        "taxon_id": 10090,
+        "method": "Pairwise comparison of equal-length CDS translations",
+        "actor": "Allos",
+        "mapping": "First through last mismatch, including conserved positions between them.",
+        "positions": [
+          143,
+          144,
+          147,
+          148,
+          150
+        ],
+        "input_coordinates": {
+          "start": 143,
+          "end": 150,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion; biological mapping not yet accepted",
+          "time": "2026-12-16T10:02:15.324552+00:00"
+        }
+      ]
+    }
+  ]
+}

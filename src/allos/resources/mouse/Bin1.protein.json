@@ -1,0 +1,220 @@
+{
+  "format": "allos.protein_data",
+  "schema_version": 1,
+  "proteins": [
+    {
+      "protein_id": "ENSMUSP00000157259.1",
+      "sequence": "MAEMGSKGVTAGKIASNVQKKLTRAQEKVLQKLGKADETKDEQFEQCVQNFNKQLTEGTRLQKDLRTYLASVKAMHEASKKLSECLQEVYEPEWPGRDEANKIAENNDLLWMDYHQKLVDQALLTMDTYLGQFPDIKSRIAKRGRKLVDYDSARHHYESLQTAKKKDEAKIAKAEEELIKAQKVFEEMNVDLQEELPSLWNSRVGFYVNTFQSIAGLEENFHKEMSKLNQNLNDVLVSLEKQHGSNTFTVKAQPSDNAPEKGNKSPSPPPDGSPAATPEIRVNHEPEPASGASPGATIPKSPSQPAEASEVVGGAQEPGETAASEATSSSLPAVVVETFSATVNGAVEGSAGTGRLDLPPGFMFKVQAQHDYTATDTDELQLKAGDVVLVIPFQNPEEQDEGWLMGVKESDWNQHKELEKCRGVFPENFTERVQ",
+      "name": "Bin1-206",
+      "gene_name": "Bin1",
+      "taxon_id": 10090,
+      "source": {
+        "uri": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M24/gencode.vM24.pc_translations.fa.gz",
+        "title": "GENCODE mouse translations",
+        "locator": "ENSMUST00000234857.1",
+        "version": "M24"
+      },
+      "length": 434,
+      "sequence_sha256": "e390ac603576faa9fa80e3e4c3234c53230a9cf50c8e4178626d11206667bdac",
+      "transcript_ids": [
+        "ENSMUST00000234857.1"
+      ],
+      "transcript_names": {
+        "ENSMUST00000234857.1": "Bin1-206"
+      },
+      "created_at": "2026-12-17T17:23:52+00:00"
+    },
+    {
+      "protein_id": "ENSMUSP00000156976.1",
+      "sequence": "MAEMGSKGVTAGKIASNVQKKLTRAQEKVLQKLGKADETKDEQFEQCVQNFNKQLTEGTRLQKDLRTYLASVKAMHEASKKLSECLQEVYEPEWPGRDEANKIAENNDLLWMDYHQKLVDQALLTMDTYLGQFPDIKSRIAKRGRKLVDYDSARHHYESLQTAKKKDEAKIAKAEEELIKAQKVFEEMNVDLQEELPSLWNSRVGFYVNTFQSIAGLEENFHKEMSKLNQNLNDVLVSLEKQHGSNTFTVKAQPSDNAPEKGNKSPSPPPDGSPAATPEIRVNHEPEPASGASPGATIPKSPSQSSLPAVVVETFSATVNGAVEGSAGTGRLDLPPGFMFKVQAQHDYTATDTDELQLKAGDVVLVIPFQNPEEQDEGWLMGVKESDWNQHKELEKCRGVFPENFTERVQ",
+      "name": "Bin1-205",
+      "gene_name": "Bin1",
+      "taxon_id": 10090,
+      "source": {
+        "uri": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M24/gencode.vM24.pc_translations.fa.gz",
+        "title": "GENCODE mouse translations",
+        "locator": "ENSMUST00000234496.1",
+        "version": "M24"
+      },
+      "length": 410,
+      "sequence_sha256": "57feefcf5f170122ae58565caaa2cd54036e2c73f306922acbab3da3de9b4460",
+      "transcript_ids": [
+        "ENSMUST00000234496.1"
+      ],
+      "transcript_names": {
+        "ENSMUST00000234496.1": "Bin1-205"
+      },
+      "created_at": "2026-12-17T17:23:52+00:00"
+    }
+  ],
+  "annotations": [
+    {
+      "annotation_id": "dc7f2080-7c3b-53bb-878f-fe6ca349b460",
+      "protein_id": "ENSMUSP00000156976.1",
+      "label": "SH3_9",
+      "feature_type": "domain",
+      "start": 344,
+      "end": 407,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "57feefcf5f170122ae58565caaa2cd54036e2c73f306922acbab3da3de9b4460",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/protein_feature.txt.gz",
+        "title": "Ensembl mouse Pfam matches",
+        "locator": "protein_feature_id=14741345",
+        "version": "99"
+      },
+      "evidence": {
+        "actor": "Allos",
+        "reference": "ENSMUSP00000156976.1",
+        "taxon_id": 10090,
+        "method": "Pfam 32.0 via InterProScan 5.37-76.0",
+        "mapping": "Exact versioned translation. Ensembl seq_start and seq_end are inclusive amino acid positions.",
+        "analysis_id": 9024,
+        "translation_id": 1640829,
+        "hit": "PF14604",
+        "evalue": 2.1e-10,
+        "score": 40.2,
+        "input_coordinates": {
+          "start": 344,
+          "end": 407,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion",
+          "time": "2026-12-17T17:23:52+00:00"
+        }
+      ]
+    },
+    {
+      "annotation_id": "67cf2f81-e961-5483-8028-63ea3df705d2",
+      "protein_id": "ENSMUSP00000156976.1",
+      "label": "BAR",
+      "feature_type": "domain",
+      "start": 19,
+      "end": 233,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "57feefcf5f170122ae58565caaa2cd54036e2c73f306922acbab3da3de9b4460",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/protein_feature.txt.gz",
+        "title": "Ensembl mouse Pfam matches",
+        "locator": "protein_feature_id=14741347",
+        "version": "99"
+      },
+      "evidence": {
+        "actor": "Allos",
+        "reference": "ENSMUSP00000156976.1",
+        "taxon_id": 10090,
+        "method": "Pfam 32.0 via InterProScan 5.37-76.0",
+        "mapping": "Exact versioned translation. Ensembl seq_start and seq_end are inclusive amino acid positions.",
+        "analysis_id": 9024,
+        "translation_id": 1640829,
+        "hit": "PF03114",
+        "evalue": 9.7e-46,
+        "score": 156.2,
+        "input_coordinates": {
+          "start": 19,
+          "end": 233,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion",
+          "time": "2026-12-17T17:23:52+00:00"
+        }
+      ]
+    },
+    {
+      "annotation_id": "0e8b8ff9-e111-5045-b948-0f9dd78ea468",
+      "protein_id": "ENSMUSP00000157259.1",
+      "label": "SH3_9",
+      "feature_type": "domain",
+      "start": 368,
+      "end": 431,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "e390ac603576faa9fa80e3e4c3234c53230a9cf50c8e4178626d11206667bdac",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/protein_feature.txt.gz",
+        "title": "Ensembl mouse Pfam matches",
+        "locator": "protein_feature_id=14769568",
+        "version": "99"
+      },
+      "evidence": {
+        "actor": "Allos",
+        "reference": "ENSMUSP00000157259.1",
+        "taxon_id": 10090,
+        "method": "Pfam 32.0 via InterProScan 5.37-76.0",
+        "mapping": "Exact versioned translation. Ensembl seq_start and seq_end are inclusive amino acid positions.",
+        "analysis_id": 9024,
+        "translation_id": 1640826,
+        "hit": "PF14604",
+        "evalue": 2.3e-10,
+        "score": 40.0,
+        "input_coordinates": {
+          "start": 368,
+          "end": 431,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion",
+          "time": "2026-12-17T17:23:52+00:00"
+        }
+      ]
+    },
+    {
+      "annotation_id": "348edea9-4884-57b7-9358-f17d7da9b33e",
+      "protein_id": "ENSMUSP00000157259.1",
+      "label": "BAR",
+      "feature_type": "domain",
+      "start": 19,
+      "end": 233,
+      "coordinate_system": "1-based-inclusive",
+      "sequence_sha256": "e390ac603576faa9fa80e3e4c3234c53230a9cf50c8e4178626d11206667bdac",
+      "source": {
+        "uri": "https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/protein_feature.txt.gz",
+        "title": "Ensembl mouse Pfam matches",
+        "locator": "protein_feature_id=14769571",
+        "version": "99"
+      },
+      "evidence": {
+        "actor": "Allos",
+        "reference": "ENSMUSP00000157259.1",
+        "taxon_id": 10090,
+        "method": "Pfam 32.0 via InterProScan 5.37-76.0",
+        "mapping": "Exact versioned translation. Ensembl seq_start and seq_end are inclusive amino acid positions.",
+        "analysis_id": 9024,
+        "translation_id": 1640826,
+        "hit": "PF03114",
+        "evalue": 1.1e-45,
+        "score": 156.0,
+        "input_coordinates": {
+          "start": 19,
+          "end": 233,
+          "coordinate_system": "1-based-inclusive"
+        }
+      },
+      "status": "candidate",
+      "history": [
+        {
+          "status": "candidate",
+          "actor": "Allos",
+          "reason": "Imported assertion",
+          "time": "2026-12-17T17:23:52+00:00"
+        }
+      ]
+    }
+  ]
+}

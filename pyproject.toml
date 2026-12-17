@@ -4,65 +4,83 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "allos"
-version = "0.1.0"
-description = "Single-cell and spatial analysis of long-read transcript isoforms"
-requires-python = ">=3.10,<3.13"
-license = "Apache-2.0"
-authors = [{name = "Anna Diamant", email = "diamant.anya@gmail.com"}]
-keywords = ["nbdev", "jupyter", "notebook", "python", "single-cell", "isoform", "long-read"]
-dependencies = [
-    "scanpy", "scipy", "muon", "anndata", "matplotlib", "seaborn",
-    "requests", "patchworklib", "numpy", "pandas", "fastcore",
-    "pyranges", "pyfaidx", "jinja2", "plotly", "intervaltree",
-    "joblib", "tqdm", "statsmodels", "pysam", "networkx",
-    "trackplot==0.5.3", "loguru", "edgepython", "adjustText", "numba", "threadpoolctl",
-    "pyBigWig>=0.3.18", "zarr>=2.18,<3", "leidenalg", "igraph"
-]
+version = "0.2.0.dev0"
+description = "Isoform-resolved single-cell and spatial transcriptomics with AnnData"
 readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Anna Diamant", email = "diamant.anya@gmail.com"}]
+keywords = ["anndata", "single-cell", "spatial", "long-read", "isoforms"]
+dependencies = [
+    "anndata>=0.11",
+    "matplotlib>=3.10.3",
+    "numpy>=2.3",
+    "pandas>=2.3",
+    "pyBigWig>=0.3.22",
+    "pysam>=0.23.3",
+    "scipy>=1.15.3",
+    "seaborn>=0.13.2",
+    "trackplot>=0.7.1,<0.8",
+]
 
 [project.optional-dependencies]
-dev = [
-    "nbdev==3.0.17", "execnb==0.2.2", "fastcore==1.13.6", "ipython==8.39.0",
-    "jupyterlab", "pytest", "build", "twine", "streamlit>=1.49", "pyarrow==21.0.0"
-]
+# Keep older notebook install commands working.
+fasta = []
+plot = []
+scanpy = ["scanpy>=1.10"]
+switch = ["edgepython>=0.5.1,<0.6"]
+test = ["pytest>=8", "ipython>=8", "nbformat>=5.10", "edgepython>=0.5.1,<0.6"]
+tutorials = ["ipykernel>=6", "scanpy>=1.10"]
+dev = ["build>=1.2", "ruff>=0.9"]
 
-[project.entry-points.nbdev]
-allos = "allos._modidx:d"
+[project.urls]
+Repository = "https://github.com/Eamonmca/allos"
 
 [tool.setuptools]
-packages = ["allos"]
 include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["allos", "allos.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 allos = [
-    "resources/e18.mouse.clusters.csv",
+    "resources/human/gemx.gtf",
+    "resources/mouse/*.protein.json",
+    "resources/mouse/supplement.gtf",
+    "resources/mouse/e18/models.gtf",
     "resources/mouse/cells.tsv",
-    "resources/mouse/five_genes.tsv.gz",
+    "resources/mouse/cortex/counts.tsv.gz",
+    "resources/mouse/cortex/regions.tsv.gz",
+    "resources/mouse/cortex/transcripts.tsv",
+    "resources/mouse/e18/*.tsv",
     "resources/mouse/models.gtf",
     "resources/mouse/reads.bam",
     "resources/mouse/reads.bam.bai",
     "resources/mouse/spatial.h5ad",
-    "resources/protein_examples/Myl6.protein.json",
-    "resources/protein_examples/Pkm.protein.json",
-    "resources/protein_examples/models.gtf",
-    "resources/protein_examples/references.json",
+    "resources/mouse/sit/CBS1.txt.gz",
+    "resources/mouse/sit/CBS2.txt.gz",
+    "resources/mouse/sit/MOB.txt.gz",
+    "resources/mouse/sit/models.gtf.gz",
+    "resources/mouse/sit/publication.tsv",
+    "resources/mouse/sit/regions.tsv.gz",
+    "resources/mouse/cbs1/CBS1_isomatrix.txt.gz",
+    "resources/mouse/cbs1/tissue_positions_list.csv.gz",
+    "resources/mouse/cbs2/CBS2_isomatrix.txt.gz",
+    "resources/mouse/cbs2/tissue_positions_list.csv.gz",
+    "resources/mouse/mob/MOB_isomatrix.txt.gz",
+    "resources/mouse/mob/tissue_positions_list.csv.gz",
 ]
 
-[project.urls]
-Homepage = "https://github.com/Eamonmca/allos"
-
-[tool.nbdev]
-doc_path = "_docs"
-lib_path = "allos"
-nbs_path = "nbs"
-recursive = true
-tst_flags = "notest"
-put_version_in_init = true
-branch = "main"
-doc_host = "https://eamonmca.github.io"
-doc_baseurl = "/allos"
-git_url = "https://github.com/Eamonmca/allos"
-title = "allos"
-
 [tool.pytest.ini_options]
-pythonpath = ["examples"]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "-ra"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
