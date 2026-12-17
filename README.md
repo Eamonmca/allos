@@ -64,6 +64,10 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_e18("s190")` or `"s951"` | `AnnData` | Seven genes from each E18 source matrix with original cell barcodes. |
 | `al.datasets.mouse_e18("umap")` | `AnnData` | 1,121 cells with counts for seven genes and coordinates calculated from the full libraries. |
+| `al.datasets.mouse_spatial(section="MOB", panel="publication")` | `AnnData` | 253 genes selected from Supplementary Table S5, with original anatomical labels. Also available for CBS1 and CBS2. |
+| `al.datasets.mouse_gtf(panel="publication")` | `Path` | GENCODE M24 annotation for every measured model in the three sections. |
+| `al.datasets.mouse_cortex()` | `AnnData` | 1,838 panel-positive cells from eight mice. |
+| `al.datasets.mouse_brain()` | `AnnData` | 5,582 panel-positive cells from 22 libraries and five brain regions. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | 62 indexed *Myl6* alignments and 47 cell labels keyed by the anonymised CB tag. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.
@@ -191,6 +195,21 @@ results = al.tl.switch_search(pb, groupby="cell_type", method="pseudobulk", repl
 The pooled screen is exploratory. For biological replicates install `allos[switch]` to fit the [edgePython](https://doi.org/10.64898/2026.02.16.706223) model. Both methods return all tested gene contrasts. With `level="transcript"`, the donor model returns both count-weighted `delta_psi` and equal-replicate `replicate_delta_psi`. Paired fits use the donors covered on both sides of each gene. Check `n_pairs` for support. See the [tutorial](docs/tutorials/13_switch_search.ipynb) and [method notes](docs/migration.md#13-pseudobulk-and-switchsearch).
 
 Try the [eight-mouse visual cortex example](docs/counts.md#visual-cortex-across-eight-mice) with `al.datasets.mouse_cortex()`, `groupby="cell_class"`, `groups=["Neuron", "Glia"]`, `replicate="sample"` and `paired=True`. For independent groups, [simulation checks](docs/migration.md#simulation-checks) found excess false discoveries under donor-to-donor variation in usage. Treat these results as exploratory.
+
+### SwitchSearch tutorials
+
+Start with the [within-section analysis](docs/tutorials/19_switch_regions.ipynb) to compare *Plp1* and *Myl6* across layers of the olfactory bulb, then examine *Snap25* in the hypothalamus and midbrain. Each tutorial writes complete result tables to the working directory. The [data notes](docs/counts.md) document how the examples were selected.
+
+| Tutorial | Main question |
+| --- | --- |
+| [19 · Spatial regions](docs/tutorials/19_switch_regions.ipynb) | How does isoform usage vary within each of the three sections for the 253 genes in Lebrigand et al. Table S5? |
+| [15 · Across sections](docs/tutorials/15_switch_spatial.ipynb) | Which comparisons can be made when measured transcript panels differ? |
+| [14 · Visual cortex](docs/tutorials/14_switch_cortex.ipynb) | Which cell-class effects persist when each mouse contributes a pair? |
+| [18 · Five brain regions](docs/tutorials/18_switch_brain.ipynb) | Which tissues came from the same mouse, and how do age and cell composition affect interpretation? |
+| [17 · E18 brain](docs/tutorials/17_switch_e18.ipynb) | How does a combined screen compare with separate library screens across eight cell types? |
+| [16 · Human GEM-X](docs/tutorials/16_switch_gemx.ipynb) | Do raw cells and pseudobulks give identical results on an external wf-single-cell dataset? |
+
+Install the `scanpy` and `switch` extras to run the entire set. Tutorial 16 requires an [optional external input](docs/counts.md#human-gem-x-comparison). Set `ALLOS_GEMX_H5AD` to its absolute path for offline testing. The other five new tutorials use only bundled count panels.
 
 ## Plot isoforms
 

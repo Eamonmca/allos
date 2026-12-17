@@ -48,6 +48,9 @@ def test_e18_umap_matches_sample_and_barcode():
     assert a.shape == (1121, 34) and a.obs_names.is_unique and not a.is_view
     assert a.obs_names.tolist() == (a.obs.barcode + "-" + a.obs["sample"].astype(str)).tolist()
     assert a.obs.barcode.duplicated().sum() == 12
+    assert a.obs.cell_type.cat.ordered and a.obs.cell_type.nunique() == 8
+    assert a.obs.cell_type.eq("Cajal–Retzius").sum() == 16
+    assert a.obs.cell_type.iloc[0] == "Mat. glut."
     xy = a.obsm["X_umap"]
     assert xy.shape == (1121, 2) and np.isfinite(xy).all()
     assert a.obs_names[0] == "CCACCTACAAAGTCAA-s190"

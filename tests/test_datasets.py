@@ -177,3 +177,81 @@ def test_visual_cortex_counts_and_annotations(tmp_path):
     assert loaded.layers["counts"].sum() == 1903
     assert loaded.obs_names.equals(cells.obs_names)
     assert loaded.uns["counts_accession"] == "dat-jz78f87"
+
+
+def test_brain_mouse_keys_preserve_paired_regions_and_cortex():
+    brain = al.datasets.mouse_brain()
+    assert brain.shape == (5582, 23)
+    assert brain.layers["counts"].sum() == 5849
+    assert brain.obs["sample"].nunique() == 22
+    assert brain.obs.mouse_id.nunique() == 12
+    assert not brain.obs.isna().any().any()
+    assert brain.obs.groupby("mouse_id", observed=True).age.nunique().eq(1).all()
+    mice = {k: set(v.mouse_id) for k, v in brain.obs.groupby("region", observed=True)}
+    assert len(mice["Visual cortex"] & mice["Hippocampus"]) == 6
+    assert mice["Cerebellum"] == mice["Striatum"] == {"P56_M1", "P56_M2"}
+    assert mice["Cerebellum"] <= mice["Hippocampus"]
+    assert mice["Thalamus"].isdisjoint(mice["Hippocampus"] | mice["Visual cortex"])
+    source = al.datasets.mouse_cortex()
+    cortex = brain[brain.obs.region.eq("Visual cortex")]
+    assert cortex.obs_names.equals(source.obs_names)
+    assert cortex.var_names.equals(source.var_names)
+    assert (cortex.X != source.X).nnz == 0
+
+
+@pytest.mark.parametrize(
+    ("section", "n", "models", "counts", "unassigned", "regions", "published"),
+    [
+        ("CBS1", 2560, 1168, 940481, 627594, 13, 126),
+        ("CBS2", 2500, 1158, 892659, 524398, 12, 166),
+        ("MOB", 918, 1001, 214857, 87966, 5, 36),
+    ],
+)
+def test_sit_count_totals_labels_and_publication_panel(
+    section, n, models, counts, unassigned, regions, published
+):
+    a = al.datasets.mouse_spatial(section=section, panel="publication")
+    assert a.shape == (n, models)
+    assert a.obs.region.nunique() == regions and not a.obs.region.isna().any()
+    assert a.layers["counts"].sum() == counts
+    assert a.obsm["unassigned"].shape == (n, 253)
+    assert a.obsm["unassigned"].to_numpy().sum() == unassigned
+    assert a.var.loc[a.var["sit_" + section], "gene_symbol"].nunique() == published
+    assert a.var.loc[a.var.sit_ISS, "gene_symbol"].nunique() == 9
+    demo = al.datasets.mouse_spatial(section=section)
+    shared = demo.var_names[demo.var.gene_symbol.isin(a.var.gene_symbol)]
+    assert a.obs_names.equals(demo.obs_names)
+    assert (a[:, shared].X != demo[:, shared].X).nnz == 0
+    np.testing.assert_array_equal(a.obsm["spatial"], demo.obsm["spatial"])
+    if section == "MOB":
+        assert a.obsm["unassigned"]["Sept5"].sum() == 376
+        assert "Sept5" not in set(a.var.gene_symbol)
+        plp = a[:, a.var.gene_symbol == "Plp1"]
+        for region, expected in [
+            ("Granule Cell Layer (GCL+RMS)", (130, 173)),
+            ("Olfactory Nerve Layer (ONL)", (51, 260)),
+        ]:
+            subset = plp[plp.obs.region.eq(region)]
+            assert (subset[:, "ENSMUST00000033800.12"].X.sum(), subset.X.sum()) == expected
+
+
+def test_sit_reference_covers_all_released_models():
+    models = al.io.read_gtf(al.datasets.mouse_gtf(panel="publication"))
+    seen = set()
+    for section in ("CBS1", "CBS2", "MOB"):
+        data = al.datasets.mouse_spatial(section=section, panel="publication")
+        al.pp.annotate_transcripts(data, models)
+        assert data.varm["allos_transcripts"].reference_id.eq(data.var_names).all()
+        seen.update(data.var_names)
+    assert len(seen) == 1230
+
+
+def test_sit_selection():
+    for load in [al.datasets.mouse_gtf, al.datasets.mouse_spatial]:
+        with pytest.raises(ValueError, match="publication"):
+            load(panel="unavailable")
+    data = al.datasets.mouse_spatial(panel="publication")
+    assert data.uns["section"] == "CBS1"
+    assert data.obs.region.eq("Outside").sum() == 28
+    assert data.var.gene_symbol.nunique() == 253
+    assert data.var.loc[data.var.sit_CBS1 & data.var.sit_CBS2, "gene_symbol"].nunique() == 61

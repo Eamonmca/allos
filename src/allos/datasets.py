@@ -8,7 +8,7 @@ import pandas as pd
 
 from .io import from_anndata, from_counts, read_sicelore
 
-__all__ = ["mouse_bam", "mouse_cortex", "mouse_e18", "mouse_gtf", "mouse_spatial"]
+__all__ = ["mouse_bam", "mouse_brain", "mouse_cortex", "mouse_e18", "mouse_gtf", "mouse_spatial"]
 
 # Stable filesystem paths let alignment readers discover the adjacent BAM index.
 _MOUSE = Path(__file__).parent / "resources" / "mouse"
@@ -23,6 +23,7 @@ def mouse_e18(sample: str = "s190") -> ad.AnnData:
     counts describe only the selected genes.
 
     Choose ``"umap"`` for the 1,121 matched cells across both libraries.
+    The ordered cell types are in ``.obs["cell_type"]``.
     Coordinates in ``.obsm["X_umap"]`` come from the full gene count matrix.
     Observation names have a sample suffix in this combined panel. Check
     ``.varm["allos_measured"]`` for transcript membership in each input.
@@ -44,6 +45,20 @@ def mouse_e18(sample: str = "s190") -> ad.AnnData:
             filterwarnings("ignore", r"Transcript panels differ\. Absent transcripts", UserWarning)
             data = concat(panels)
         data = data[xy.index].copy()
+        data.obs["cell_type"] = pd.Categorical(
+            xy.pop("cell_type"),
+            categories=[
+                "Cycling RG",
+                "Radial glia",
+                "Interm. prog.",
+                "Imm. glut.",
+                "Mat. glut.",
+                "Imm. GABA",
+                "Mat. GABA",
+                "Cajal–Retzius",
+            ],
+            ordered=True,
+        )
         data.obsm["X_umap"] = xy.to_numpy(dtype="float32")
         return data
     data = read_sicelore(_MOUSE / "e18" / f"{sample}.tsv")
@@ -64,26 +79,69 @@ def mouse_cortex() -> ad.AnnData:
     of usage and paired analysis. The sampling precludes estimating cell
     composition or library-wide QC. Cell names are local aliases.
     """
+    return _brain_panel(include_regions=False)
+
+
+def mouse_brain() -> ad.AnnData:
+    """Load 22 libraries from 12 mice across five regions (Joglekar et al., 2024).
+
+    Extends mouse_cortex with hippocampus, cerebellum, thalamus and striatum.
+    Each sample represents one region in one mouse. Use mouse_id to match
+    regions within a mouse. The age forms part of the mouse identifier.
+    Only cortex and hippocampus span all four ages. At P56 only hippocampus,
+    cerebellum and striatum share mice. No mouse spans multiple ages.
+
+    The same six-gene intron-chain matching rules as mouse_cortex apply.
+    Only cells with a matching UMI in the sampled records are represented.
+    Use for demonstrating analysis of count data and incomplete designs.
+    """
+    return _brain_panel(include_regions=True)
+
+
+def _brain_panel(*, include_regions: bool) -> ad.AnnData:
     folder = _MOUSE / "cortex"
     table = pd.read_table(folder / "counts.tsv.gz", index_col="cell")
+    if include_regions:
+        regions = pd.read_table(folder / "regions.tsv.gz", index_col="cell")
+        table = pd.concat([table, regions], verify_integrity=True)
+        fields = table["sample"].str.split("_", expand=True)
+        table["mouse_id"] = table["age"] + "_" + fields[2]
+        table["region"] = fields[3].map(
+            {
+                "VIS": "Visual cortex",
+                "HIPP": "Hippocampus",
+                "TH": "Thalamus",
+                "CEREB": "Cerebellum",
+                "STRI": "Striatum",
+            }
+        )
     var = pd.read_table(folder / "transcripts.tsv", index_col="transcript_id")
     data = from_counts(table[var.index], obs=table.drop(columns=var.index), var=var)
     data.uns.update(counts_accession="dat-jz78f87", assignment="panel intron-chain UMI")
     return data
 
 
-def mouse_spatial(*, section: str | None = None, full_section: bool = False) -> ad.AnnData:
+def mouse_spatial(
+    *, section: str | None = None, full_section: bool = False, panel: str = "demo"
+) -> ad.AnnData:
     """Load raw spatial transcript counts for mouse brain (GSE153859).
 
     Parameters
     ----------
     section
-        Select all tissue spots for seven genes from a coronal section
+        Select all tissue spots from a coronal section
         ("CBS1", 2,560 spots or "CBS2", 2,500 spots) or the olfactory
         bulb ("MOB", 918 spots). The default example has 120 spots from
-        CBS1, 19 transcripts and region labels. Only this crop has labels.
+        CBS1, 19 transcripts and region labels. The small example uses the original labels.
     full_section
         With no section supplied, True selects the full CBS1 section.
+    panel
+        "demo" keeps the existing crop or a seven-gene section. "publication"
+        loads the full section (default CBS1) with original anatomical labels
+        and all 253 genes selected from Lebrigand et al. Table S5. MOB has
+        only unassigned counts for Sept5. The boolean sit_CBS1, sit_CBS2 and
+        sit_MOB columns in var mark published gene lists, and sit_ISS marks
+        genes targeted for in situ sequencing in Table S3.
 
     Returns
     -------
@@ -94,7 +152,9 @@ def mouse_spatial(*, section: str | None = None, full_section: bool = False) -> 
         gene symbols in ``.var["gene_symbol"]``. In the full section, counts without
         an isoform assignment are stored by gene in ``.obsm["unassigned"]``.
     """
-    if section is None and not full_section:
+    if panel not in ("demo", "publication"):
+        raise ValueError("Choose panel='demo' or 'publication'.")
+    if section is None and not full_section and panel == "demo":
         data = ad.read_h5ad(_MOUSE / "spatial.h5ad")
         # The original file repeats its transcript index as a column.
         del data.var["transcriptId"]
@@ -111,7 +171,13 @@ def mouse_spatial(*, section: str | None = None, full_section: bool = False) -> 
         raise ValueError("Choose section='CBS1', 'CBS2' or 'MOB'.")
     counts, coordinates = accessions[section]
     folder = _MOUSE / section.lower()
-    data = read_sicelore(folder / f"{section}_isomatrix.txt.gz")
+    sit = _MOUSE / "sit"
+    path = (
+        sit / f"{section}.txt.gz"
+        if panel == "publication"
+        else folder / f"{section}_isomatrix.txt.gz"
+    )
+    data = read_sicelore(path)
     # The matched Visium positions use a library suffix absent from the SiT matrix.
     positions = pd.read_csv(
         folder / "tissue_positions_list.csv.gz",
@@ -129,11 +195,20 @@ def mouse_spatial(*, section: str | None = None, full_section: bool = False) -> 
         index=data.obs_names,
         columns=data.uns.pop("unassigned_genes"),
     )
+    if panel == "publication":
+        labels = pd.read_table(sit / "regions.tsv.gz", index_col=["section", "barcode"]).loc[
+            section
+        ]
+        data.obs["region"] = labels.loc[data.obs_names, "region"].astype("category")
+        membership = pd.read_table(sit / "publication.tsv", index_col="gene_symbol")
+        for column in membership:
+            data.var[f"sit_{column}"] = data.var["gene_symbol"].map(membership[column]).astype(bool)
+        data.uns["panel"] = panel
     data.uns.update(section=section, counts_accession=counts, positions_accession=coordinates)
     return data
 
 
-def mouse_gtf() -> Path:
+def mouse_gtf(*, panel: str = "demo") -> Path:
     """Locate the small mouse annotation.
 
     Returns
@@ -141,8 +216,13 @@ def mouse_gtf() -> Path:
     pathlib.Path
         A six-gene GTF covering every transcript in the default spatial
         example plus selected Myl6 and Pkm models. Coverage of the full
-        section is partial.
+        section is partial. With panel="publication", return all 1,230
+        versioned GENCODE M24 models in the three publication sections.
     """
+    if panel == "publication":
+        return _MOUSE / "sit" / "models.gtf.gz"
+    if panel != "demo":
+        raise ValueError("Choose panel='demo' or 'publication'.")
     return _MOUSE / "models.gtf"
 
 
