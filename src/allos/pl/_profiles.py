@@ -162,6 +162,13 @@ def coverage_tracks(
     models = select(adata, gene, None, transcripts, top_n, None, layer, None if td is adata else td)
     if len({(m["chrom"], m["strand"]) for m in models.values()}) != 1:
         raise ValueError("Select models on a single chromosome and strand.")
+    chrom = next(iter(models.values()))["chrom"]
+    for table in (depth, junctions):
+        if table is not None and table.attrs.get("chrom", chrom) != chrom:
+            raise ValueError("The track chromosome differs from the selected transcript models.")
+    factors = (
+        depth.attrs.get("scale", {}) if depth.attrs.get("normalization") == "per_1000_cells" else {}
+    )
     ids = list(models)
     names = [td.get_transcript_info(t)["transcript_name"] for t in ids]
     names = [
@@ -184,9 +191,8 @@ def coverage_tracks(
         raise TypeError("group_labels must be a mapping.")
     desc = [str((group_labels or {}).get(g, "")) for g in groups]
     if subtitle is None:
-        subtitle = "Depth range at left" + (
-            "  ·  Junction counts above arcs" if any(arcs.values()) else ""
-        )
+        unit = "Depth per 1,000 cells" if factors else "Depth range at left"
+        subtitle = unit + ("  ·  Junction counts above arcs" if any(arcs.values()) else "")
     title = "Read coverage and splice junctions" if any(arcs.values()) else "Read coverage"
     with mpl.rc_context(STYLE):
         margin = max(
@@ -258,7 +264,8 @@ def coverage_tracks(
                     0.005, 1.13, f"0–{limits[i]:g}", color=MUTED, ha="left", va="center", size=8.25
                 )
                 ax.plot([0.105, 1], [1, 1], color=GRID, lw=0.4, zorder=-1, ls=(0, (2, 3)))
-                _arcs(ax, arcs[g], scale, limits[i], known, shared)
+                # Compare raw junction counts with a depth bound in the same units.
+                _arcs(ax, arcs[g], scale, limits[i] / factors.get(g, 1), known, shared)
             top = header + len(groups) * row
             ax = lane(top + 0.03, model_height)
             ax.set(xlim=(0, 1), ylim=(len(ids) - 0.32, -0.65))

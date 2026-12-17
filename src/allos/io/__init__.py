@@ -1,6 +1,8 @@
 """Construct count AnnData objects or load native count files."""
 
 from ._anndata import from_anndata, inspect_counts
+from ._bam_export import split_bam, write_bigwig
+from ._bigwig import read_bigwig
 from ._core import from_counts
 from ._gtf import read_gtf
 from ._isoquant import read_isoquant
@@ -13,10 +15,13 @@ __all__ = [
     "from_counts",
     "inspect_counts",
     "read_bam_junctions",
+    "read_bigwig",
     "read_flames",
     "read_gtf",
     "read_isoquant",
     "read_sicelore",
     "read_sicelore_junctions",
     "read_wf_single_cell",
+    "split_bam",
+    "write_bigwig",
 ]

@@ -270,7 +270,7 @@ For a joined object, the source panel flags distinguish unmeasured IDs from obse
 
 **Draft for review.** [Tutorial 10](tutorials/10_read_evidence.ipynb) compares *Myl6* coverage with individual reads across eight cell types. Both functions use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477) (Zhang et al., 2023) for genomic tracks. Allos matches barcodes, counts aligned bases and junctions with pysam, and draws the labelled arcs. Trackplot is required. The former `[plot]` and `[fasta]` extras remain accepted for compatibility.
 
-For an annotated transcript AnnData and a matching indexed BAM, use one library per call.
+For a single library, pass the matching indexed BAM alongside the annotated transcript AnnData.
 
 ```python
 opts = dict(bam="s190.bam", groupby="cell_type", barcode_key="barcode")
@@ -278,9 +278,9 @@ depth = al.pl.coverage(adata, "Myl6", **opts)
 reads = al.pl.read_structures(adata, "Myl6", **opts)
 ```
 
-**Matching cells.** The BAM tag (`barcode_tag="CB"`) must match the observation index or the specified `barcode_key` column exactly, including suffixes. Barcodes must be unique within the input. Subset concatenated objects by sample first. Use `groups` to select and order cell types, or omit `groupby` to pool matched cells. The bundled BAM uses aliases such as `cell000`, so use its accompanying table and `transcript_data=al.io.read_gtf(al.datasets.mouse_gtf())`.
+**Matching cells.** The BAM tag (`barcode_tag="CB"`) must match the observation index or the specified `barcode_key` column exactly, including suffixes. Barcodes must be unique within each library. For concatenated objects, [map samples to BAMs](#15-bam-and-bigwig-processing). Use `groups` to select and order cell types, or omit `groupby` to pool matched cells. The bundled BAM uses aliases such as `cell000`, so use its accompanying table and `transcript_data=al.io.read_gtf(al.datasets.mouse_gtf())`.
 
-**Reading the tracks.** Both views use primary mapped alignments with mapping quality at least `min_mapq` (default zero). They count reads without UMI deduplication or library-size normalisation. The window can include overlapping genes. Use the same assembly and contig names for annotation and BAM.
+**Reading the tracks.** Both views default to primary mapped alignments without duplicate or QC-failure flags and with mapping quality at least `min_mapq` (default zero). They count reads without UMI deduplication. The window can include overlapping genes. Use the same assembly and contig names for annotation and BAM.
 
 | View | What is counted |
 | --- | --- |
@@ -337,9 +337,9 @@ A partial GTF raises a warning. The result records the excluded `n_unmodelled_tr
 
 ### Junctions from a BAM
 
-Use one indexed BAM per library. For transcript AnnData the window spans the measured models for the selected gene. To use all GTF models, pass the barcode-indexed observation table and `transcript_data=td`. With either input, both boundaries of each observed intron must fall inside the window. An unspliced locus can return zero columns. An eligible locus with no matching barcodes raises an error.
+Use one indexed BAM per library. For transcript AnnData the window spans the measured models for the selected gene. To use all GTF models, pass the barcode-indexed observation table and `transcript_data=td`. With either input, both boundaries of each observed intron must fall inside the window. An unspliced locus can return zero columns. With eligible reads but no matching barcodes across the query, Allos raises an error. When another library matches, the unmatched library contributes zero reads and emits a warning.
 
-The [coverage rules](#10-read-evidence) apply. Compare to `al.pl.coverage(..., padding=0)` with the same barcode and mapping-quality options. This reader counts primary alignments at exact CIGAR `N` positions without UMI deduplication. Gene symbol and strand identify the queried locus. Reads from overlapping genes can contribute. `.var["annotated"]` reports an exact junction match in the selected models. An unmatched site alone cannot establish a novel isoform.
+The [coverage rules](#10-read-evidence) apply. Compare to `al.pl.coverage(..., padding=0)` with the same barcode, SAM flag and mapping-quality options. This reader counts filtered alignments at exact CIGAR `N` positions without UMI deduplication. Gene symbol and strand identify the queried locus. Reads from overlapping genes can contribute. `.var["annotated"]` reports an exact junction match in the selected models. An unmatched site alone cannot establish a novel isoform.
 
 ### SiCeLoRe junction matrices
 
@@ -549,12 +549,74 @@ al.pl.proteins(adata, "Bin1", transcripts=["ENSMUST00000234496.1", "ENSMUST00000
 - The original Allos *Myl6* and *Pkm* v1 snapshots describe mouse GRCm38 CDS translations from [Ensembl 102](https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/). Their four sequences also match the versioned [GENCODE M24 translations](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M24/gencode.vM24.pc_translations.fa.gz). Each comparison interval includes every residue from the first to the last mismatch. Check `evidence["positions"]` for the individual changes.
 - The [Bin1 preparation script](../scripts/prepare_proteins.py) verifies the GENCODE M24 translation file and the [Ensembl 99 mouse core](https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/) analysis, translation and protein feature tables. Analysis 9024 reports [Pfam](https://pfam-docs.readthedocs.io/en/latest/pfam.html) 32.0 via InterProScan 5.37-76.0. BAR (PF03114) and SH3_9 (PF14604) are candidate sequence matches. The short and long proteins carry the same SH3_9 sequence at residues 344–407 and 368–431, respectively. See [GENCODE releases](https://www.gencodegenes.org/mouse/releases.html) and [Ensembl data terms](https://www.ensembl.org/info/about/legal/disclaimer.html).
 
+## 15. BAM and BigWig processing
+
+**Draft for review.** [Tutorial 26](tutorials/26_bam_bigwig.ipynb) splits the bundled mouse BAM by cell type and checks each exported BigWig against the original alignments at every base of *Myl6*. The files stay external to AnnData. Allos uses pysam for alignment I/O, sorting and indexing, pyBigWig for tracks and Trackplot for plotting.
+
+### Choose the output
+
+| Function | What it returns |
+| --- | --- |
+| `al.io.split_bam` | One coordinate-sorted, indexed BAM per sample and selected group, plus optional BigWigs. Returns the manifest table. |
+| `al.io.write_bigwig` | BigWigs directly from alignments without writing split BAMs. Returns the manifest table. |
+| `al.io.read_bigwig` | A DataFrame indexed by genomic position, with one column per named track. |
+| `al.get.coverage` | A pair of DataFrames, `.depth` and `.junctions`, accepted by `al.pl.coverage_tracks`. |
+| `al.pl.coverage` | Depth from indexed BAMs or local BigWigs. BAMs can also show observed junctions. |
+
+### Match samples before barcodes
+
+For a concatenated object, give each sample its own file. Keys must match the sample labels exactly. These examples assume models are attached to the AnnData.
+
+```python
+bams = {"s190": "s190.bam", "s951": "s951.bam"}
+opts = dict(bam=bams, sample_key="sample", barcode_key="barcode", groupby="cell_type")
+rows = al.io.split_bam(adata, out_dir="tracks", bigwig=True, **opts)
+depth, junctions = al.get.coverage(adata, "Myl6", **opts)
+fig = al.pl.coverage(adata, "Myl6", **opts)
+```
+
+The same barcode may appear in different samples. Within one sample, the default `CB` tag must match the observation index or the specified barcode column. Set `barcode_tag` for other SAM tags. Only use `strip_suffix=True` if a final dash and digits are a formatting difference. Allos rejects collisions in the observation table and among matching BAM tags it reads. An indexed query checks only the requested locus.
+
+Exports keep samples separate. Queries and plots pool cells with the same group label across samples. Use `groupby="sample"` to show separate libraries. When reading multiple exported BigWigs, include both sample and group in the label to avoid overwriting repeated keys.
+
+```python
+from pathlib import Path
+
+paths = {f"{r.sample} · {r.group}": Path("tracks") / r.bigwig for r in rows.itertuples()}
+fig = al.pl.coverage(adata, "Myl6", bigwig=paths)
+```
+
+### Count and scale reads
+
+- The split preserves every matching record, including flagged reads and original tags. Coverage, read structures and observed junctions share the same default SAM exclusions (`0xF04`). These remove unmapped, secondary, supplementary, duplicate-flagged and QC-failed reads. Use `exclude_flags=0x904` for the earlier plotting behaviour, which included duplicates and QC failures. Unmapped records never contribute to depth. The default `min_mapq` is zero.
+- Each aligned base contributes one unit of depth. Introns and deletions add zero. Only CIGAR `N` supplies splice evidence. Reads are counted without UMI deduplication.
+- `normalization="raw"` is the default. With `"per_1000_cells"`, multiply depth by 1,000 and divide by all labelled cells in the group, including those without reads. The denominator is per sample for exports and pooled for pooled queries. Arc labels and junction tables retain raw counts. This adjustment does not correct differences in sequencing depth per cell. The native exporter supports these two units and does not run deepTools RPKM.
+- BigWigs contain precomputed signal. Their values are used as stored, without grouping, rescaling or inferring junctions. Missing positions default to zero. Use `al.io.read_bigwig(paths, chrom, start, end, fill_value=None)` to retain missing values. Signed signal can be read as a table. Depth plots require nonnegative values.
+
+### Bulk files and coordinates
+
+For a whole BAM, omit observations to include untagged reads. Supply `n_cells` if scaling a bulk export per 1,000 cells. A gene query accepts standalone GTF models. An explicit `region=(chrom, start, end)` uses zero-based coordinates, includes the start, excludes the end and ignores gene padding. The genomic ruler displays one-based positions. Use matching assemblies and contig names.
+
+```python
+bam, _ = al.datasets.mouse_bam()
+td = al.io.read_gtf(al.datasets.mouse_gtf())
+rows = al.io.write_bigwig(bam=bam, out_dir="bulk_tracks")
+tracks = al.get.coverage(td, "Myl6", bam=bam)
+fig = al.pl.coverage(bam=bam, region=("10", 128490859, 128493875))
+```
+
+### Files on disk
+
+Choose a new or empty output directory. Both exporters stream the BAM without requiring an input index. By default they sort inputs lacking a coordinate-sorted header in temporary storage beside the output directory. Use `sort=True` to repair an incorrect header or `sort=False` to validate order while streaming. The `threads` argument controls pysam input, sorting and indexing. Split files get a BAI index or CSI for long contigs. Allow disk space for temporary sorting and the final files.
+
+The returned table is also saved as `manifest.tsv`. Each row records a sample and group, relative filenames, cell count, matched records and, for BigWigs, contributing alignments, filters and units. Sample totals for scanned records, missing tags, unmatched barcodes and excluded groups repeat on every row of that sample. Count these fields once per sample. Groups with labelled cells but no reads retain empty tracks when other cells in the sample match.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
+| 16. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

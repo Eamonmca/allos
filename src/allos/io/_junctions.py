@@ -116,7 +116,7 @@ def _locus(cells, gene, td):
 
 
 def read_bam_junctions(
-    bam: str | Path,
+    bam: str | Path | Mapping[object, str | Path],
     cells: AnnData | pd.DataFrame,
     gene: str,
     *,
@@ -124,24 +124,30 @@ def read_bam_junctions(
     barcode_key: str | None = None,
     barcode_tag: str = "CB",
     min_mapq: int = 0,
+    exclude_flags: int | None = None,
+    sample_key: str = "sample",
+    strip_suffix: bool = False,
 ) -> AnnData:
-    """Count exact splice junctions in primary alignments across one gene locus.
+    """Count exact splice junctions in filtered alignments across one gene locus.
 
     Supply a transcript AnnData with attached models, or pass transcript_data
     from al.io.read_gtf and an AnnData or barcode-indexed observation table.
     AnnData restricts the locus to measured transcript IDs. To use all
     reference isoforms pass the observation table and transcript_data.
-    Select a gene symbol or stable ID. Use one library per indexed BAM. Match
-    barcode_tag against the observation index or the specified barcode_key.
+    Select a gene symbol or stable ID. Pass an indexed BAM or a mapping
+    from sample IDs to indexed BAMs. Match barcode_tag to the observation index
+    or barcode_key within each sample. strip_suffix removes a final -<digits>
+    from both sides. Duplicate barcode keys within a library are errors.
 
     Return cells × observed junctions in input cell order, including empty cells.
-    Counts are primary alignments without UMI deduplication. Use the same
-    min_mapq and padding=0 in al.pl.coverage for the corresponding arcs.
+    Counts are reads without UMI deduplication. Default exclusions are unmapped,
+    secondary, supplementary, duplicate-flagged and QC-failed reads. Use the
+    same filters and padding=0 in al.pl.coverage for the corresponding arcs.
     Both ends of the skipped interval must lie inside the reference locus.
     Gene and strand describe this locus. Overlapping genes can contribute reads.
     var["annotated"] marks exact membership in the selected reference models.
     """
-    from .._bam import junction_matrix
+    from .._bam import junction_matrix, validate_options
 
     if not isinstance(gene, str) or not gene.strip():
         raise ValueError("Provide one gene symbol or stable gene ID.")
@@ -166,6 +172,9 @@ def read_bam_junctions(
         barcode_key=barcode_key,
         barcode_tag=barcode_tag,
         min_mapq=min_mapq,
+        exclude_flags=exclude_flags,
+        sample_key=sample_key,
+        strip_suffix=strip_suffix,
     )
     genes = pd.DataFrame(
         {"gene_symbol": symbol, "gene_id": gene_id, "chrom": row.chrom, "strand": row.strand},
@@ -184,6 +193,8 @@ def read_bam_junctions(
         gtf_sha256=td.gtf_sha256,
         barcode_tag=barcode_tag,
         min_mapq=int(min_mapq),
+        exclude_flags=validate_options(barcode_tag, min_mapq, exclude_flags),
+        strip_suffix=strip_suffix,
         locus=gene,
         chrom=row.chrom,
         start=start,

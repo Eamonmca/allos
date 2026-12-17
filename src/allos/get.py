@@ -9,6 +9,7 @@ from anndata import AnnData
 
 from . import _features, _genes, _qc
 from ._aggregate import pseudobulk as pseudobulk
+from ._coverage import coverage as coverage
 from ._events import transcript_events as transcript_events
 from ._features import project_counts as project_counts
 from ._proteins import protein_features as protein_features

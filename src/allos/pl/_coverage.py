@@ -2,6 +2,7 @@
 
 import logging
 import warnings
+from collections.abc import Mapping
 from numbers import Integral
 from types import SimpleNamespace
 
@@ -15,7 +16,7 @@ from trackplot.base.Transcript import Transcript
 from trackplot.file.ReadSegments import ReadSegment
 
 from .. import get
-from .._bam import read_tracks
+from .._coverage import fetch, window
 from .._events import models_for
 from .._usage import _check_top_n, _select, usage
 from ..transcript_data import TranscriptData
@@ -34,9 +35,13 @@ finally:
 
 def _annotation(adata, gene, td, groupby, groups, transcripts, top_n, layer):
     """Keep the same locus and exon union when the displayed transcripts change."""
-    if isinstance(adata, pd.DataFrame):
+    if isinstance(adata, TranscriptData):
+        if td is not None:
+            raise ValueError("Supply TranscriptData only once.")
+        td, adata = adata, None
+    if isinstance(adata, pd.DataFrame) or adata is None:
         if not isinstance(td, TranscriptData):
-            raise TypeError("A barcode table requires transcript_data from al.io.read_gtf().")
+            raise TypeError("Gene tracks require transcript_data from al.io.read_gtf().")
         ids = pd.Index(td.get_transcripts_by_gene_id(gene))
         models = {tid: td.arrays(tid) for tid in ids}
         shown = _select(ids, transcripts, "transcripts")
@@ -71,21 +76,22 @@ def _annotation(adata, gene, td, groupby, groups, transcripts, top_n, layer):
 
 
 def _junctions(ax, track, scale, peak):
-    """Match the original Allos arcs. Height and width encode raw read support."""
+    """Match the original Allos arcs. Scale arc height with depth and retain raw read labels."""
     t = np.linspace(0, 1, 101)
     labelled = []
     width, height = ax.get_position().size * ax.figure.get_size_inches() * 72
     for (start, end), count in track.junctions.most_common():
         left, right = np.interp([start, end], *scale)
-        lw = 0.5 + 1.88 * count / peak
+        amount = count * track.scale
+        lw = 0.5 + 1.88 * amount / peak
         (line,) = ax.plot(
-            left + t * (right - left), 16 * count * (t * (1 - t)) ** 2, lw=lw, color="#ba55d3"
+            left + t * (right - left), 16 * amount * (t * (1 - t)) ** 2, lw=lw, color="#ba55d3"
         )
         if track.coverage[start - scale[0][0] : end - scale[0][0]].any():
             line.set_path_effects([effects.withStroke(linewidth=lw + 0.86, foreground="white")])
         # Label the best-supported junction first where alternative splice sites nearly coincide.
         mid = (left + right) / 2
-        x, y = mid * width, count * height / (1.26 * peak)
+        x, y = mid * width, amount * height / (1.26 * peak)
         box = mpl.transforms.Bbox.from_bounds(
             x - 3 * len(str(count)), y, 6 * len(str(count)) + 2, 11
         )
@@ -94,7 +100,7 @@ def _junctions(ax, track, scale, peak):
         labelled.append(box)
         ax.annotate(
             str(count),
-            (mid, count),
+            (mid, amount),
             xytext=(0, 1.35),
             textcoords="offset points",
             ha="center",
@@ -131,8 +137,8 @@ def _depth(ax, track, scale, region, color, peak, show_junctions):
     ax.spines[:].set_visible(False)
     ax.spines["left"].set(visible=True, color="#161922", linewidth=1, bounds=(0, peak))
     ax.set(ylim=(0, 1.26 * peak), xlim=(0, 1), xticks=[])
-    ticks = sorted({0, peak // 2, peak})
-    ax.set_yticks(ticks, labels=[str(value) for value in ticks])
+    ticks = [0, peak / 2, peak]
+    ax.set_yticks(ticks, labels=[f"{value:.4g}" for value in ticks])
     ax.tick_params(axis="y", labelsize=8.5, pad=3, width=0.9, length=3.5)
 
 
@@ -140,7 +146,9 @@ def _reads(ax, track, bam, region, graph, locus, color):
     reads = sorted(track.reads, key=lambda r: (r.junctions, r.blocks[0][0], r.blocks[-1][1]))
     n = len(reads)
     if n:
-        obj = ReadSegment(str(bam), region=region)
+        # Only the preselected rows below are drawn, including for pooled libraries.
+        path = next(iter(bam.values())) if isinstance(bam, Mapping) else bam
+        obj = ReadSegment(str(path), region=region)
         # Keep deletion gaps, including one-base gaps that Reads would collapse.
         obj.data = []
         for read in reads:
@@ -178,7 +186,7 @@ def _reads(ax, track, bam, region, graph, locus, color):
     ax.set_axis_off()
 
 
-def _ruler(ax, scale, chrom, strand, intron_scale):
+def _ruler(ax, scale, chrom, strand, intron_scale, normalization):
     ends, x = scale
     a, b = ends[0], ends[-1]
     width = ax.get_position().width * ax.figure.get_figwidth()
@@ -199,9 +207,10 @@ def _ruler(ax, scale, chrom, strand, intron_scale):
     note = "     ·     Introns compressed" if intron_scale != 1 else ""
     if intron_scale == "auto":
         note = "     ·     Adaptive spacing"
-    ax.set_xlabel(
-        f"{chrom}:{a + 1:,}–{b:,}  ({strand.replace('-', '−')}){note}", labelpad=7, fontsize=9.4
-    )
+    if normalization == "per_1000_cells":
+        note += "     ·     Depth per 1,000 cells"
+    direction = f"  ({strand.replace('-', '−')})" if strand else ""
+    ax.set_xlabel(f"{chrom}:{a + 1:,}–{b:,}{direction}{note}", labelpad=7, fontsize=9.4)
 
 
 def _models(ax, models, names, region, graph, locus):
@@ -247,8 +256,12 @@ def render(
     transcripts,
     top_n,
     layer,
+    interval,
+    sample_key,
     barcode_key,
     barcode_tag,
+    strip_suffix,
+    exclude_flags,
     min_mapq,
     padding,
     intron_scale,
@@ -256,6 +269,8 @@ def render(
     palette,
     figsize,
     show,
+    bigwig=None,
+    normalization="raw",
     max_reads=0,
     random_state=0,
     show_junctions=True,
@@ -266,21 +281,34 @@ def render(
     validate_scale(intron_scale)
     if reads and max_reads is not None and max_reads == 0:
         raise ValueError("max_reads must be a positive integer or None.")
-    models, names = _annotation(
-        adata, gene, transcript_data, groupby, groups, transcripts, top_n, layer
-    )
-    spans = differences(models, list(names), highlight)
-    scale = _scale(models, intron_scale=intron_scale, padding=padding)
-    model = next(iter(models.values()))
-    chrom = model["chrom"]
-    strand = "+" if model["strand"] == 1 else "-"
-    start, end = map(int, scale[0][[0, -1]])
-    tracks = read_tracks(
+    if interval is None and gene is not None:
+        models, names = _annotation(
+            adata, gene, transcript_data, groupby, groups, transcripts, top_n, layer
+        )
+        spans = differences(models, list(names), highlight)
+        scale = _scale(models, intron_scale=intron_scale, padding=padding)
+        model = next(iter(models.values()))
+        chrom = model["chrom"]
+        strand = "+" if model["strand"] == 1 else "-"
+        start, end = map(int, scale[0][[0, -1]])
+    else:
+        chrom, start, end = window(adata, gene, transcript_data, interval, padding)
+        if transcripts is not None or highlight:
+            raise ValueError("Select a gene for transcript models and highlighting.")
+        models, names, spans = {}, {}, []
+        scale = (np.array([start, end]), np.array([0.0, 1.0]))
+        strand, intron_scale = None, 1
+    tracks = fetch(
         adata,
-        bam,
         chrom,
         start,
         end,
+        bam=bam,
+        bigwig=bigwig,
+        sample_key=sample_key,
+        strip_suffix=strip_suffix,
+        exclude_flags=exclude_flags,
+        normalization=normalization,
         groupby=groupby,
         groups=groups,
         barcode_key=barcode_key,
@@ -304,20 +332,21 @@ def render(
     graph = np.interp(sites, *scale)
 
     def locus(s, e):
-        return GenomicLoci(chrom, index[s], index[e], strand)
+        return GenomicLoci(chrom, index[s], index[e], strand or "+")
 
     region = locus(start, end)
-    peak = max(
-        1,
-        max(int(t.coverage.max()) for t in tracks.values()),
-        max(max(t.junctions.values(), default=0) for t in tracks.values()),
-    )
+    peak = max(float(t.coverage.max()) for t in tracks.values())
+    if show_junctions and not reads:
+        peak = max(
+            peak, max(max(t.junctions.values(), default=0) * t.scale for t in tracks.values())
+        )
+    peak = peak or 1.0
     with mpl.rc_context(STYLE):
-        offset = max(37, 19 + 72 * _span([str(peak)], 8.5))
+        offset = max(37, 19 + 72 * _span([f"{peak:.4g}", f"{peak / 2:.4g}"], 8.5))
         left = max(
             100,
             offset + 13 + 72 * _span(list(map(str, labels)), 10.4),
-            30 + 72 * _span(names.values(), 9.9),
+            30 + 72 * _span(names.values(), 9.9) if names else 0,
         )
         heights = [max(42, len(t.reads) * 3.2) if reads else 55 for t in tracks.values()]
         gap = 10 if reads else 5
@@ -356,10 +385,11 @@ def render(
                     color="#191b20",
                 )
                 y += h + gap
-            _ruler(lane(ruler - 4, 4, "genome"), scale, chrom, strand, intron_scale)
-            _models(
-                lane(ruler + 44, 23 * len(names), "models"), models, names, region, graph, locus
-            )
+            _ruler(lane(ruler - 4, 4, "genome"), scale, chrom, strand, intron_scale, normalization)
+            if names:
+                _models(
+                    lane(ruler + 44, 23 * len(names), "models"), models, names, region, graph, locus
+                )
             # Leave every observed depth and alignment unchanged. Mark only the
             # horizontal positions that differ between the displayed GTF models.
             for a, b, secondary in spans or ():

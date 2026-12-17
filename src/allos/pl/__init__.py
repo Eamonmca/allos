@@ -749,19 +749,25 @@ def compare_gene_counts(
 
 
 def coverage(
-    adata,
-    gene,
+    adata=None,
+    gene=None,
     *,
-    bam,
+    bam=None,
+    bigwig=None,
+    region=None,
     groupby=None,
     groups=None,
     transcript_data=None,
     transcripts=None,
     top_n=2,
     layer="counts",
+    sample_key="sample",
     barcode_key=None,
     barcode_tag="CB",
+    strip_suffix=False,
     min_mapq=0,
+    exclude_flags=None,
+    normalization="raw",
     padding=60,
     intron_scale=0.3,
     highlight=False,
@@ -770,25 +776,33 @@ def coverage(
     figsize=None,
     show=None,
 ) -> Figure | list[Axes] | None:
-    """Draw raw aligned-read depth and splice junction support with Trackplot.
+    """Draw BAM depth and splice junction support or precomputed BigWigs with Trackplot.
 
-    Pass an indexed BAM from one sample. Match ``barcode_tag`` exactly to
-    observation names or the ``barcode_key`` column. Without ``groupby``, pool
-    matched cells. Only primary alignments meeting ``min_mapq`` contribute.
-    Arcs show the number of reads spanning a CIGAR N. These are not UMI counts.
+    Use a gene with annotations or an exact zero-based half-open region=(chrom, start, end).
+    Pass an indexed BAM or a sample-to-BAM mapping. See al.get.coverage for matching,
+    filtering and pooling. With normalization="per_1000_cells", arc heights scale
+    with depth and labels retain raw read counts. No UMI deduplication is performed.
+    For BigWigs pass one file or a label-to-file mapping. Values are used as stored
+    and there are no splice arcs. TranscriptData alone suffices for bulk tracks.
 
     With AnnData, ``top_n`` follows isoform usage in the selected groups.
     A barcode-indexed DataFrame needs ``transcript_data`` and uses GTF order.
     Pass ``transcripts`` for explicit IDs or ``top_n=None`` for all. The selection
     affects only the annotation. Padding is in bases. Use ``intron_scale=1``
     for a genomic axis or "auto" for adaptive spacing. highlight=True or an event
-    code shades model differences across the raw tracks. See Zhang et al. (2023), doi:10.1371/journal.pcbi.1011477.
+    code shades model differences across the tracks. See Zhang et al. (2023), doi:10.1371/journal.pcbi.1011477.
     """
     return _renderer("_coverage")(
         "coverage",
         adata,
         gene,
         bam,
+        bigwig=bigwig,
+        normalization=normalization,
+        interval=region,
+        sample_key=sample_key,
+        strip_suffix=strip_suffix,
+        exclude_flags=exclude_flags,
         groupby=groupby,
         groups=groups,
         transcript_data=transcript_data,
@@ -809,19 +823,23 @@ def coverage(
 
 
 def read_structures(
-    adata,
-    gene,
+    adata=None,
+    gene=None,
     *,
     bam,
+    region=None,
     groupby=None,
     groups=None,
     transcript_data=None,
     transcripts=None,
     top_n=2,
     layer="counts",
+    sample_key="sample",
     barcode_key=None,
     barcode_tag="CB",
+    strip_suffix=False,
     min_mapq=0,
+    exclude_flags=None,
     padding=60,
     intron_scale=0.3,
     highlight=False,
@@ -831,7 +849,7 @@ def read_structures(
     figsize=None,
     show=None,
 ) -> Figure | list[Axes] | None:
-    """Draw primary BAM alignments as individual Trackplot rows.
+    """Draw selected BAM alignments as individual Trackplot rows.
 
     The same barcode, locus and transcript rules apply as in ``coverage``.
     Each block is aligned sequence and each connector is a splice junction.
@@ -843,6 +861,10 @@ def read_structures(
         adata,
         gene,
         bam,
+        interval=region,
+        sample_key=sample_key,
+        strip_suffix=strip_suffix,
+        exclude_flags=exclude_flags,
         groupby=groupby,
         groups=groups,
         transcript_data=transcript_data,

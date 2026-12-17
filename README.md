@@ -331,7 +331,23 @@ depth = al.pl.coverage(cells, "Myl6", bam=bam, groupby="cell_type", transcript_d
 reads = al.pl.read_structures(cells, "Myl6", bam=bam, groupby="cell_type", transcript_data=td)
 ```
 
-With your own annotated AnnData, use `al.pl.coverage(adata, "Myl6", bam=bam, groupby="cell_type")` and the matching `al.pl.read_structures` call. Supply one indexed BAM from the same library. Both views use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477). See [barcode matching and read counts](docs/migration.md#10-read-evidence) before comparing groups.
+With your own annotated AnnData, use `al.pl.coverage(adata, "Myl6", bam=bam, groupby="cell_type")` and the matching `al.pl.read_structures` call. Supply an indexed BAM or a mapping from sample names to indexed BAMs. Both views use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477). See [barcode matching and read counts](docs/migration.md#10-read-evidence) before comparing groups.
+
+### BAM and BigWig processing
+
+[Export and verify coverage](docs/tutorials/26_bam_bigwig.ipynb) using the same mouse example. Choose a new or empty output directory.
+
+```python
+from pathlib import Path
+
+out = Path("myl6_tracks")
+rows = al.io.split_bam(cells, bam=bam, groupby="cell_type", out_dir=out, bigwig=True)
+paths = {r.group: out / r.bigwig for r in rows.itertuples()}
+tracks = al.get.coverage(cells, "Myl6", bam=bam, groupby="cell_type", transcript_data=td)
+fig = al.pl.coverage(td, "Myl6", bigwig=paths)
+```
+
+Each split BAM keeps all matching records and their tags. BigWigs contain filtered depth. Use `al.io.write_bigwig` to skip the split BAMs, or `al.io.read_bigwig` for an exact genomic interval. Only BAMs provide observed splice junctions and individual reads. See [multi-library matching, filtering and normalisation](docs/migration.md#15-bam-and-bigwig-processing).
 
 ## Exon and junction counts
 
