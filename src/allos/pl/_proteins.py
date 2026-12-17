@@ -15,13 +15,18 @@ from ._style import INK, ISOFORM_COLORS, MUTED, STYLE, _span
 from ._tracks import draw_tracks
 
 
-def _lanes(features, width, limit):
+def _lanes(features, width, limit, *, compact=False):
     """Separate overlapping intervals and labels, keeping residue coordinates exact."""
     ends, marks = [], []
     for hit in features.sort_values("start", kind="stable").itertuples():
         lo, hi = hit.start - 1, hit.end
         interval = str(hi) if lo + 1 == hi else f"{lo + 1}–{hi}"
         label = f"{hit.label}  {interval}"
+        if compact:
+            if hit.feature_type == "comparison":
+                label = interval
+            elif _span([label], 8.5) + 0.045 > (hi - lo) * width / limit:
+                label = hit.label
         half = (_span([label], 8.5) + 0.06) * limit / (2 * width)
         if half > limit / 2:
             raise ValueError("Increase figsize to fit protein feature labels.")
@@ -68,14 +73,18 @@ def _axis(ax, limit, features):
         )
 
 
+def _missing(status):
+    return {
+        "no_cds": "No annotated CDS",
+        "no_model": "No GTF match",
+        "invalid_cds": "Invalid CDS",
+        "unknown_phase": "Unknown CDS phase",
+    }.get(status, "No protein length")
+
+
 def _track(ax, i, row, color, lanes, marks, height, show_empty):
     if pd.isna(row.aa_length) or not row.aa_length:
-        reason = {
-            "no_cds": "No annotated CDS",
-            "no_model": "No GTF match",
-            "invalid_cds": "Invalid CDS",
-            "unknown_phase": "Unknown CDS phase",
-        }.get(row.status, "No protein length")
+        reason = _missing(row.status)
         ax.text(
             0.5,
             i,
@@ -149,6 +158,7 @@ def proteins(
     groups=None,
     layer="counts",
     include_candidates=False,
+    layout="side",
     highlight=False,
     intron_scale="auto",
     figsize=None,
@@ -156,21 +166,35 @@ def proteins(
     """Compare transcripts and their annotated protein products, returning a Figure.
 
     Select transcripts by mean usage as in pl.transcripts, or supply exact IDs
-    in display order. The left panel uses the attached GTF. The right panel
-    shares one N-to-C scale across rows. Protein features use one-based inclusive
-    residue positions. Overlapping features occupy separate lanes of the same
-    protein. Set include_candidates=True to show unreviewed features with
-    hatching. A bare track does not imply the absence of a domain.
+    in display order. The default layout="side" places proteins to the right
+    of the GTF models on a shared N-to-C axis. With layout="linked", each
+    protein sits above its transcript. Ribbons map complete codons to coding
+    exons. On the minus strand residue numbers decrease from left to right.
+
+    Residue positions are one-based and inclusive. Overlapping features use
+    separate lanes. Set include_candidates=True to show unreviewed features
+    with hatching (side) or dashed outlines (linked). A bare track does not
+    imply the absence of a domain. In linked plots, a bracket spans a
+    comparison interval. Dark teal marks a feature containing that interval.
     """
+    if layout not in ("side", "linked"):
+        raise ValueError("layout must be 'side' or 'linked'.")
     data = usage(
         adata, gene, groupby, transcripts=transcripts, top_n=top_n, groups=groups, layer=layer
     )
     ids = data.ids
-    models = models_for(adata, data, gene, None)
+    td = get.transcripts(adata, gene=gene) if layout == "linked" else None
+    models = models_for(adata, data, gene, td)
     products = get.proteins(adata, transcripts=ids).set_index("transcript_id").loc[ids]
     features = get.protein_features(adata, transcripts=ids, include_candidates=include_candidates)
     colors = list(islice(cycle(ISOFORM_COLORS), len(ids)))
     limit = max(1, int(products.aa_length.fillna(0).max()))
+    if layout == "linked":
+        from ._linked import linked
+
+        return linked(
+            gene, td, models, products, features, colors, limit, highlight, intron_scale, figsize
+        )
     min_left = max(2.55, _span(ids, 8.5) + 0.70)
     min_right = max(2.95, _span(list(products.protein_id.dropna()) or [""], 8.5) + 1.06)
     w = max(7.85, min_left + min_right + 0.85) if figsize is None else figsize[0]

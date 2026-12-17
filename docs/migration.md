@@ -535,7 +535,14 @@ An explicit `coordinate_system="0-based-half-open"` normalises an input interval
 
 Each attachment makes an independent snapshot in `adata.varm["allos_proteins"]` with the matching peptide, source, sequence digest, assertions and reviews. The genome and its file path remain external. Use native `write_h5ad` and `anndata.read_h5ad`. Slicing, `al.io.from_anndata`, `al.get.pseudobulk` and compatible `al.concat` joins keep the aligned links. Conflicting histories raise on join. Replacing the GTF clears protein links with a warning. A call to `annotate_proteins(..., overwrite=True)` replaces the matched rows, so recover the current store before editing existing reviews. Use `ref.protein(protein_id)` to inspect one sequence. Saving a standalone JSON requires a fresh filename.
 
-The plot uses the same transcript selection and colours as the other isoform plots. Full colour and the two highest mean usage values are the defaults. Supply `transcripts=` for exact IDs or `top_n=None` to see every measured model. Protein tracks share a linear scale in amino acids. Unreviewed features are hidden until requested and marked with hatching. Rejected features stay in the underlying records. An empty track can mean no reference, no feature calls or no accepted calls. It cannot establish domain loss.
+The plot uses the same transcript selection and colours as the other isoform plots. Full colour and the two highest mean usage values are the defaults. Supply `transcripts=` for exact IDs or `top_n=None` to see every measured model. Protein tracks share a linear scale in amino acids. Unreviewed features stay hidden until you set `include_candidates=True`. The default side-by-side plot marks them with hatching. Rejected features stay in the underlying records. An empty track can mean no reference, no feature calls or no accepted calls. It cannot establish domain loss.
+
+Use `layout="linked"` to place each protein above its transcript. Ribbons follow the same spliced coding path as `protein_to_genome`, so a split codon draws on both exons. On the minus strand the N terminus is at the right. The protein scale stays linear when introns are compressed. Dashed outlines mark candidates, brackets span comparison intervals and dark teal marks a feature containing a whole comparison interval.
+
+```python
+al.pl.proteins(adata, "Bin1", transcripts=["ENSMUST00000234496.1", "ENSMUST00000234857.1"],
+               layout="linked", include_candidates=True)
+```
 
 ### Example sources
 

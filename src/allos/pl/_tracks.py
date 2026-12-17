@@ -11,6 +11,8 @@ from .._events import TYPES, compare, select
 from ._scale import _scale, secondary_ends, validate_scale
 from ._style import INK, ISOFORM_COLORS, MUTED, STYLE
 
+CDS_HEIGHT = 0.41
+
 
 def differences(models, ids, highlight):
     """Only mark annotated exonic differences among the selected models."""
@@ -197,13 +199,13 @@ def draw_tracks(
         )
 
 
-def draw_model(ax, model, color, scale, i=0, spans=None):
+def draw_model(ax, model, color, scale, i=0, spans=None, *, show_direction=True):
     """Draw each feature at the original or piecewise-linear shared scale."""
     ends, x = scale
     forward = model["strand"] == 1
     left, right = np.interp(model["span"], ends, x)
     ax.plot([left, right], [i, i], color=MUTED, lw=1.1)
-    for feature, height in (("exons", 0.24 if model["cds"].size else 0.34), ("cds", 0.41)):
+    for feature, height in (("exons", 0.24 if model["cds"].size else 0.34), ("cds", CDS_HEIGHT)):
         for start, end in model[feature]:
             a, b = np.interp([start, end], ends, x)
             ax.add_patch(
@@ -238,6 +240,8 @@ def draw_model(ax, model, color, scale, i=0, spans=None):
                         clip_on=False,
                     )
                 )
+    if not show_direction:
+        return
     start, stop = (left, right) if forward else (right, left)
     ax.annotate(
         "",
