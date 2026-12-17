@@ -349,7 +349,7 @@ SiCeLoRe reports [distinct UMIs per cell and junction](https://github.com/ucagen
 
 ## 13. Pseudobulk and SwitchSearch
 
-**Draft for review.** [Run the tutorial](tutorials/13_switch_search.ipynb) to compare raw and aggregated results, inspect a *Pkm* switch in one E18 library and fit a paired example with simulated donors.
+**Draft for review.** [Run the tutorial](tutorials/13_switch_search.ipynb) to compare raw and aggregated results, inspect a *Pkm* switch in one E18 library and compare neurons with glia in [eight mice](counts.md#visual-cortex-across-eight-mice).
 
 ### Sum once and reuse the result
 
@@ -395,6 +395,8 @@ The Monte Carlo stream depends on `seed` (default 0), group labels and stable tr
 2. Check coverage per gene. A profile needs `min_gene_counts=1` count across fitted transcripts by default. Raise this for a stricter per-profile requirement. Each fitted transcript needs `min_counts=10` across the covered profiles and at least 1% of their full gene total. Allos rechecks coverage after removing weak transcripts. Both groups need `min_replicates=2` covered samples. For paired designs these must be the same donors on both sides.
 3. Fit each gene on its covered profiles, using complete pairs for paired comparisons. Genes with the same set of profiles share one fit. Other eligible genes covered throughout that subset contribute to variance estimation. Many distinct patterns can make sparse datasets slower. A confounded full design raises an error. If a valid design becomes non-estimable on a subset, Allos warns and skips the affected genes.
 
+When the proportions of all fitted transcripts of a gene are identical across its covered profiles, Allos reports `test="constant_usage"` and assigns p = 1 to the gene and fitted transcripts. This protects against zero residual variance producing an infinite F statistic. The gene stays in the multiple-testing correction. Other non-finite F statistics raise an error.
+
 ### Read the result
 
 The default DataFrame has one row per tested gene and group pair. All pairs of observed labels are compared, in category or first-seen order. Pass `groups=["A", "B"]` for a single ordered contrast. The Benjamini–Hochberg correction covers all eligible gene contrasts in that call. Filter the returned rows afterwards to preserve the same correction.
@@ -414,6 +416,14 @@ These are descriptive effects. One model supplies the p-values. Covariates enter
 - `gene_symbol` holds the readable name. Allos retains `gene_id` when available and exact versioned `transcript_id` values. No GTF is needed for either test.
 
 The [aggregation](../tests/test_pseudobulk.py), [concatenation](../tests/test_concat_pseudobulk.py), [pooled](../tests/test_switch_search.py) and [donor](../tests/test_switch_pseudobulk.py) tests cover reuse, denominators, panel membership and model alignment.
+
+### Simulation checks
+
+Run `python scripts/check_switch_search.py --runs 250` with `allos[switch]` installed. This [diagnostic](../scripts/check_switch_search.py) checks pooled and replicate ΔPSI against direct calculations and verifies the gene-level Benjamini–Hochberg correction. Each simulation has 150 two-transcript genes and six samples per group. Gene totals are Poisson given sequencing depth. Transcript proportions vary across donors on the logit scale. A paired simulation shares the donor effect across groups. An independent simulation draws distinct donors.
+
+With edgePython 0.5.1 and no true switches, at least one adjusted p-value was ≤ 0.05 in **7 of 250 paired studies** and **52 of 250 independent studies**. In the independent design those 52 studies contained 77 false discoveries across 37,500 gene tests. This is a warning about false discovery control under this simulation. The result depends on the data-generating process. Treat independent-group results as exploratory pending further calibration. Neither the model nor the threshold was tuned to this benchmark.
+
+The positive control planted 30 large changes per study over 48 runs. All 1,440 were detected in each design. This measures sensitivity for those simulated effects only.
 
 ## Later modules
 

@@ -80,6 +80,9 @@ def switch_search(
     Keep samples with min_cells=10 and at least min_replicates=2 per group.
     Shared IDs imply complete pairs unless paired is set explicitly. Supply
     covariates as obs column names constant within each group-replicate pair.
+    If all fitted transcript proportions are identical across the covered
+    profiles, report test="constant_usage" and p=1 for the gene and fitted
+    transcripts. These entries remain in the multiple-testing correction.
 
     Pass groups in the desired order. All pairs are used by default. Rows
     missing groupby labels are excluded. The named layer must contain raw
@@ -262,7 +265,7 @@ def switch_search(
             continue
         keep &= eligible[genes]
         if bulk:
-            gene_p, tx_p = _diff_splice.fit(
+            gene_p, tx_p, constant = _diff_splice.fit(
                 sub, mat, mask, block, covariates, genes, adata.var_names, keep, valid
             )
             missing = int(eligible.sum() - len(gene_p))
@@ -285,6 +288,7 @@ def switch_search(
         rows["n_tested"] = support[eligible]
         if bulk:
             rows["test"], rows["p_value"] = "edgepython_ql", gene_p
+            rows.loc[constant, "test"] = "constant_usage"
             rows["paired"] = block
             rows["n_covered_1"], rows["n_covered_2"] = n_a[eligible], n_b[eligible]
             rows["n_pairs"] = pd.array(

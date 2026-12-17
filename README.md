@@ -161,7 +161,9 @@ total = al.get.gene_counts(section, include_unassigned=True)
 print(gdata[:, "Myl6"].X.sum(), total[:, "Myl6"].X.sum())  # 9719 11790
 ```
 
-By default, the new AnnData contains the gene totals used for isoform usage. For gene expression, `include_unassigned=True` adds molecules assigned to a gene without a transcript assignment. The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) compares both totals. You can normalise `gdata.X` independently of `gdata.layers["counts"]` and the original transcript data.
+By default, the new AnnData contains the gene totals used for isoform usage. For gene expression, `include_unassigned=True` adds molecules assigned to a gene without a transcript assignment. For a second coronal section or the olfactory bulb, use `al.datasets.mouse_spatial(section="CBS2")` or `al.datasets.mouse_spatial(section="MOB")`.
+
+The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) compares both totals. You can normalise `gdata.X` independently of `gdata.layers["counts"]` and the original transcript data.
 
 ## Inspect isoform usage
 
@@ -187,6 +189,8 @@ results = al.tl.switch_search(pb, groupby="cell_type", method="pseudobulk", repl
 ```
 
 The pooled screen is exploratory. For biological replicates install `allos[switch]` to fit the [edgePython](https://doi.org/10.64898/2026.02.16.706223) model. Both methods return all tested gene contrasts. With `level="transcript"`, the donor model returns both count-weighted `delta_psi` and equal-replicate `replicate_delta_psi`. Paired fits use the donors covered on both sides of each gene. Check `n_pairs` for support. See the [tutorial](docs/tutorials/13_switch_search.ipynb) and [method notes](docs/migration.md#13-pseudobulk-and-switchsearch).
+
+Try the [eight-mouse visual cortex example](docs/counts.md#visual-cortex-across-eight-mice) with `al.datasets.mouse_cortex()`, `groupby="cell_class"`, `groups=["Neuron", "Glia"]`, `replicate="sample"` and `paired=True`. For independent groups, [simulation checks](docs/migration.md#simulation-checks) found excess false discoveries under donor-to-donor variation in usage. Treat these results as exploratory.
 
 ## Plot isoforms
 
@@ -259,6 +263,8 @@ section = al.datasets.mouse_spatial(full_section=True)
 print(section.shape)  # (2560, 50)
 print(section.layers["counts"].sum())  # 80679
 ```
+
+For a second coronal section or the olfactory bulb, use `al.datasets.mouse_spatial(section="CBS2")` or `al.datasets.mouse_spatial(section="MOB")`.
 
 The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. From a checkout, install Scanpy and a notebook kernel with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.
 

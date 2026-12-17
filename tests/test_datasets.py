@@ -7,6 +7,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 import pysam
+import pytest
 from scipy import sparse
 
 import allos as al
@@ -132,3 +133,47 @@ def test_full_section_h5ad_round_trip(tmp_path):
     assert copy.uns == original.uns
     np.testing.assert_array_equal(copy.obsm["spatial"], original.obsm["spatial"])
     pd.testing.assert_frame_equal(copy.obsm["unassigned"], original.obsm["unassigned"])
+
+
+@pytest.mark.parametrize(
+    ("section", "shape", "total", "undef", "first", "xy", "source"),
+    [
+        ("CBS1", (2560, 50), 80679, 114850, "CCGAACCTTCCCGGCC", (9761, 10535), "GSM4656183"),
+        ("CBS2", (2500, 50), 128209, 101253, "TACCTGCTGCACTGTG", (4961, 6639), "GSM4656182"),
+        ("MOB", (918, 42), 11466, 10379, "GCGCTGCTTTGCATTT", (21428, 11969), "GSM4656184"),
+    ],
+)
+def test_named_sections_match_source(section, shape, total, undef, first, xy, source):
+    spots = al.datasets.mouse_spatial(section=section)
+    assert spots.shape == shape and spots.uns["section"] == section
+    assert spots.uns["counts_accession"] == source
+    assert spots.obs_names[0] == first
+    assert tuple(spots.obsm["spatial"][0]) == xy
+    assert len(np.unique(spots.obsm["spatial"], axis=0)) == len(spots)
+    assert spots.obsm["unassigned"].to_numpy().sum() == undef
+    assert spots.layers["counts"].sum() == total
+    assert al.get.gene_counts(spots, include_unassigned=True).X.sum() == total + undef
+
+
+def test_unknown_section():
+    with pytest.raises(ValueError, match="CBS2"):
+        al.datasets.mouse_spatial(section="other")
+
+
+def test_visual_cortex_counts_and_annotations(tmp_path):
+    cells = al.datasets.mouse_cortex()
+    assert cells.shape == (1838, 23)
+    assert cells.obs_names.is_unique and cells.obs_names.str.fullmatch(r"cell\d+").all()
+    assert cells.obs.groupby("age", observed=True)["sample"].nunique().to_dict() == dict.fromkeys(
+        ["P14", "P21", "P28", "P56"], 2
+    )
+    assert cells.var.gene_id.nunique() == cells.var.gene_symbol.nunique() == 6
+    assert np.issubdtype(cells.X.dtype, np.integer) and cells.X.sum() == 1903
+    assert (cells.X.sum(axis=1) > 0).all()
+    al.pp.annotate_transcripts(cells, al.datasets.mouse_gtf())
+    cells.X.data.fill(0)
+    cells.write_h5ad(tmp_path / "cortex.h5ad")
+    loaded = ad.read_h5ad(tmp_path / "cortex.h5ad")
+    assert loaded.layers["counts"].sum() == 1903
+    assert loaded.obs_names.equals(cells.obs_names)
+    assert loaded.uns["counts_accession"] == "dat-jz78f87"

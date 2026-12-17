@@ -106,7 +106,7 @@ def fit(sub, mat, mask, block, covariates, gene_codes, tx_ids, keep, valid):
         rows = valid.indices[valid.indptr[gene] : valid.indptr[gene + 1]]
         groups.setdefault(tuple(rows), []).append(gene)
     valid = valid.tocsr()
-    gene_p, tx_p = [], []
+    gene_p, tx_p, constant = [], [], []
     for pattern, targets in groups.items():
         rows = np.asarray(pattern)
         local_design = design
@@ -122,17 +122,32 @@ def fit(sub, mat, mask, block, covariates, gene_codes, tx_ids, keep, valid):
         # Reference genes can lose an isoform when restricted to a subset.
         use = keep & present[gene_codes] & (np.asarray(subset.sum(axis=0)).ravel() > 0)
         use &= np.bincount(gene_codes[use], minlength=len(present))[gene_codes] >= 2
-        gp, tp = _fit(local_design, subset, gene_codes, tx_ids, use)
+        # A zero-variance fit can yield F=inf and p=0 even for identical
+        # proportions. Keep invariant genes in the multiple-testing family.
+        codes = gene_codes[use]
+        compact, unique = pd.factorize(codes)
+        fitted = subset[:, use]
+        model = _dense(fitted).T
+        totals = _genes.aggregate(fitted, compact, len(unique)).toarray().T
+        varying = np.ptp(model / totals[compact], axis=1) > 0
+        flat = np.setdiff1d(targets, codes[varying])
+        if len(flat):
+            constant.extend(flat)
+            gene_p.append(pd.Series(1.0, index=flat))
+            tx_p.append(pd.Series(1.0, index=tx_ids[use & np.isin(gene_codes, flat)]))
+            targets = np.setdiff1d(targets, flat)
+            if not len(targets):
+                continue
+        gp, tp = _fit(local_design, subset, codes, tx_ids[use], model)
         gene_p.append(gp.loc[targets])
         tx_p.append(tp.loc[tx_ids[keep & np.isin(gene_codes, targets)]])
     if not gene_p:
-        return pd.Series(dtype=float), pd.Series(dtype=float)
-    return pd.concat(gene_p), pd.concat(tx_p)
+        return pd.Series(dtype=float), pd.Series(dtype=float), constant
+    return pd.concat(gene_p), pd.concat(tx_p), constant
 
 
-def _fit(design, mat, gene_codes, tx_ids, keep):
+def _fit(design, mat, codes, tx_ids, model):
     """Use edgePython quasi-likelihood diff_splice on retained transcripts."""
-    model = _dense(mat[:, keep]).T
     if (model.sum(axis=0) == 0).any():
         raise ValueError("Empty model library after transcript filtering.")
     try:
@@ -147,7 +162,7 @@ def _fit(design, mat, gene_codes, tx_ids, keep):
             "Install allos[switch] to use edgePython for pseudobulk testing."
         ) from exc
 
-    annotation = pd.DataFrame({"GeneID": gene_codes[keep], "TranscriptID": tx_ids[keep]})
+    annotation = pd.DataFrame({"GeneID": codes, "TranscriptID": tx_ids})
     # Avoid launching a full Numba thread pool for every small donor block.
     threads = numba.get_num_threads()
     try:
@@ -165,8 +180,8 @@ def _fit(design, mat, gene_codes, tx_ids, keep):
         )
     finally:
         numba.set_num_threads(threads)
-    genes = _pvalues(
-        result["gene.p.value"], result["gene.genes"]["GeneID"], pd.unique(gene_codes[keep])
-    )
-    transcripts = _pvalues(result["exon.p.value"], result["genes"]["TranscriptID"], tx_ids[keep])
+    if not all(np.isfinite(result[key]).all() for key in ("gene.F", "exon.F")):
+        raise ValueError("Non-finite edgePython F statistic. Check sample variation and model fit.")
+    genes = _pvalues(result["gene.p.value"], result["gene.genes"]["GeneID"], pd.unique(codes))
+    transcripts = _pvalues(result["exon.p.value"], result["genes"]["TranscriptID"], tx_ids)
     return genes, transcripts

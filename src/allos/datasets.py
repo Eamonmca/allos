@@ -6,9 +6,9 @@ from warnings import catch_warnings, filterwarnings
 import anndata as ad
 import pandas as pd
 
-from .io import from_anndata, read_sicelore
+from .io import from_anndata, from_counts, read_sicelore
 
-__all__ = ["mouse_bam", "mouse_e18", "mouse_gtf", "mouse_spatial"]
+__all__ = ["mouse_bam", "mouse_cortex", "mouse_e18", "mouse_gtf", "mouse_spatial"]
 
 # Stable filesystem paths let alignment readers discover the adjacent BAM index.
 _MOUSE = Path(__file__).parent / "resources" / "mouse"
@@ -51,15 +51,39 @@ def mouse_e18(sample: str = "s190") -> ad.AnnData:
     return data
 
 
-def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
-    """Load raw transcript counts from the CBS1 mouse brain section (GSE153859).
+def mouse_cortex() -> ad.AnnData:
+    """Load a six-gene visual cortex panel from eight mice (Joglekar et al., 2024).
+
+    The 1,838 panel-positive cells have sample, age, cell_class, cell_subclass
+    and cell_type labels. Pair Neuron and Glia by sample within each mouse.
+    Ages P14, P21, P28 and P56 each have two distinct mice.
+
+    Allos deduplicated UMIs with a unique matching intron chain among the
+    23 bundled models using a prefix of each NeMO dat-jz78f87 archive.
+    Transcript ends remain unresolved. Use this subset for demonstrations
+    of usage and paired analysis. The sampling precludes estimating cell
+    composition or library-wide QC. Cell names are local aliases.
+    """
+    folder = _MOUSE / "cortex"
+    table = pd.read_table(folder / "counts.tsv.gz", index_col="cell")
+    var = pd.read_table(folder / "transcripts.tsv", index_col="transcript_id")
+    data = from_counts(table[var.index], obs=table.drop(columns=var.index), var=var)
+    data.uns.update(counts_accession="dat-jz78f87", assignment="panel intron-chain UMI")
+    return data
+
+
+def mouse_spatial(*, section: str | None = None, full_section: bool = False) -> ad.AnnData:
+    """Load raw spatial transcript counts for mouse brain (GSE153859).
 
     Parameters
     ----------
+    section
+        Select all tissue spots for seven genes from a coronal section
+        ("CBS1", 2,560 spots or "CBS2", 2,500 spots) or the olfactory
+        bulb ("MOB", 918 spots). The default example has 120 spots from
+        CBS1, 19 transcripts and region labels. Only this crop has labels.
     full_section
-        Keep all 2,560 tissue spots and the 50 assigned transcripts for seven
-        genes. The default example has 120 spots, 19 transcripts and region
-        labels. Only the default example has region labels.
+        With no section supplied, True selects the full CBS1 section.
 
     Returns
     -------
@@ -70,14 +94,24 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
         gene symbols in ``.var["gene_symbol"]``. In the full section, counts without
         an isoform assignment are stored by gene in ``.obsm["unassigned"]``.
     """
-    if not full_section:
+    if section is None and not full_section:
         data = ad.read_h5ad(_MOUSE / "spatial.h5ad")
         # The original file repeats its transcript index as a column.
         del data.var["transcriptId"]
         return from_anndata(data, gene_symbols="geneId")
 
-    folder = _MOUSE / "cbs1"
-    data = read_sicelore(folder / "CBS1_isomatrix.txt.gz")
+    accessions = {
+        "CBS1": ("GSM4656183", "GSM4656180"),
+        "CBS2": ("GSM4656182", "GSM4656179"),
+        "MOB": ("GSM4656184", "GSM4656181"),
+    }
+    if section is None:
+        section = "CBS1"
+    if not isinstance(section, str) or section not in accessions:
+        raise ValueError("Choose section='CBS1', 'CBS2' or 'MOB'.")
+    counts, coordinates = accessions[section]
+    folder = _MOUSE / section.lower()
+    data = read_sicelore(folder / f"{section}_isomatrix.txt.gz")
     # The matched Visium positions use a library suffix absent from the SiT matrix.
     positions = pd.read_csv(
         folder / "tissue_positions_list.csv.gz",
@@ -85,7 +119,7 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
     )
     positions["barcode"] = positions["barcode"].str.removesuffix("-1")
     if not positions["barcode"].is_unique:
-        raise ValueError("Duplicate CBS1 position barcodes")
+        raise ValueError(f"Duplicate {section} position barcodes")
     spots = positions.set_index("barcode").loc[data.obs_names]
     data.obs = spots[["array_row", "array_col"]].rename_axis("barcode")
     data.obsm["spatial"] = spots[["x", "y"]].to_numpy()
@@ -95,7 +129,7 @@ def mouse_spatial(*, full_section: bool = False) -> ad.AnnData:
         index=data.obs_names,
         columns=data.uns.pop("unassigned_genes"),
     )
-    data.uns.update(section="CBS1", counts_accession="GSM4656183", positions_accession="GSM4656180")
+    data.uns.update(section=section, counts_accession=counts, positions_accession=coordinates)
     return data
 
 

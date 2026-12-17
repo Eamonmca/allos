@@ -56,6 +56,7 @@ _site/
 *.parquet
 *.pem
 *.key
+!src/allos/resources/mouse/cortex/counts.tsv.gz
 !src/allos/resources/mouse/reads.bam
 !src/allos/resources/mouse/reads.bam.bai
 !src/allos/resources/mouse/spatial.h5ad
@@ -63,6 +64,10 @@ _site/
 !src/allos/resources/mouse/five_genes.tsv.gz
 !src/allos/resources/mouse/cbs1/CBS1_isomatrix.txt.gz
 !src/allos/resources/mouse/cbs1/tissue_positions_list.csv.gz
+!src/allos/resources/mouse/cbs2/CBS2_isomatrix.txt.gz
+!src/allos/resources/mouse/cbs2/tissue_positions_list.csv.gz
+!src/allos/resources/mouse/mob/MOB_isomatrix.txt.gz
+!src/allos/resources/mouse/mob/tissue_positions_list.csv.gz
 !src/allos/resources/protein_examples/models.gtf
 /pooled.bw
 /tracks-normalized/

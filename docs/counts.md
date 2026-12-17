@@ -1,10 +1,10 @@
 # Count data for Allos
 
-## A complete mouse brain section for seven genes
+## Three spatial sections for seven genes
 
-Run `al.datasets.mouse_spatial(full_section=True)` for the [spatial tutorial](tutorials/02_spatial_counts.ipynb). The two compressed inputs total 82,504 bytes. Keeping the full spot grid lets us draw each measured position without interpolation.
+Run `al.datasets.mouse_spatial(full_section=True)` for the [spatial tutorial](tutorials/02_spatial_counts.ipynb). This selects CBS1. The two compressed CBS1 inputs total 82,504 bytes. Keeping the full spot grid lets us draw each measured position without interpolation.
 
-The CBS1 section is from [Lebrigand et al. (2023), *The spatial landscape of gene expression isoforms in tissue sections*](https://doi.org/10.1093/nar/gkad169), [GSE153859](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE153859). The Nanopore measurements supply the isoform counts. The paired Visium file supplies positions only.
+All three sections come from [Lebrigand et al. (2023), *The spatial landscape of gene expression isoforms in tissue sections*](https://doi.org/10.1093/nar/gkad169), [GSE153859](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE153859). The Nanopore measurements supply the isoform counts. The paired Visium file supplies positions only.
 
 | Source | Subset |
 | --- | --- |
@@ -20,6 +20,33 @@ To reproduce the files, put the two linked archives in a local directory outside
 ```bash
 python scripts/prepare_cbs1.py /path/to/archives /tmp/cbs1
 ```
+
+Two further sections retain the same seven genes and every tissue position. The observed transcript sets differ across sections. Treat missing transcript IDs as unmeasured. Use these examples for spatial maps and QC. Spatial spots within a section are not biological replicates.
+
+| `section` | Nanopore counts | Visium positions | Spots | Transcripts | Assigned | Unassigned |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `CBS2` | [GSM4656182](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656182/suppl/GSM4656182_CBS2-SiT.tar.gz) | [GSM4656179](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656179/suppl/GSM4656179_CBS2-illumina.tar.gz) | 2,500 | 50 | 128,209 | 101,253 |
+| `MOB` | [GSM4656184](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656184/suppl/GSM4656184_MOB-SiT.tar.gz) | [GSM4656181](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4656nnn/GSM4656181/suppl/GSM4656181_MOB-illumina.tar.gz) | 918 | 42 | 11,466 | 10,379 |
+
+```python
+import allos as al
+
+coronal = al.datasets.mouse_spatial(section="CBS2")
+bulb = al.datasets.mouse_spatial(section="MOB")
+fig = al.pl.spatial_qc(bulb)  # requires allos[scanpy]
+```
+
+Rebuild either panel with the two relevant archives and `--section CBS2` or `--section MOB` on the command above. Use a new output directory for each.
+
+## Visual cortex across eight mice
+
+`al.datasets.mouse_cortex()` loads 1,838 cells, 23 transcript models and 1,903 assigned UMIs for *Myl6*, *Clta*, *Pkm*, *Snap25*, *Mbp* and *Bin1*. Use `sample` for the individual mouse. There are two mice per age at P14, P21, P28 and P56. The [SwitchSearch tutorial](tutorials/13_switch_search.ipynb) pairs neurons and glia within the same mouse. Each age uses different animals.
+
+**Source and attribution.** Anoushka Joglekar and Hagen Tilgner (2023), [Single cell isoform expression across mouse brain regions and development](https://assets.nemoarchive.org/dat-jz78f87), NeMO dat-jz78f87, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [Joglekar et al. (2024)](https://doi.org/10.1038/s41593-024-01616-4). The derived panel retains the source cell labels and replaces barcodes with local aliases.
+
+**How Allos derived the counts.** The [preparation script](../scripts/prepare_cortex.py) reads the first 220,000 records of each visual cortex ONT AllInfo file. It groups valid barcodes and UMIs by sample, cell, gene and UMI. It counts a UMI once if every observed chain for that key agrees and exactly one bundled gene model matches the full intron chain, coordinates and strand. Only cells with a match remain. This is a deterministic subset with new assignments. The chain match cannot establish transcript ends or rule out alternatives outside the panel. Use it for software demonstrations. The selection biases estimates of cell composition, library QC and biological effects.
+
+Rebuild from the [NeMO archives](https://data.nemoarchive.org/biccn/grant/rf1_tilgner/tilgner/transcriptome/scell/oxford_nanopore/mouse/processed/other/) with `python scripts/prepare_cortex.py /tmp/cortex`. The script checks the SHA-256 digest of the first 32 MiB of each archive (256 MiB total). Supply `--archives /path/to/archives` to use local copies instead.
 
 ## Two E18 mouse brain libraries
 
@@ -85,4 +112,25 @@ The ONT and SG-NEx examples are external, with separate CC BY-NC 4.0 terms. No d
 
 ```bash
 python scripts/prepare_wf.py /path/to/jurkat /tmp/jurkat_tiny
+```
+
+### Human GEM-X comparison
+
+[Oxford Nanopore's GEM-X release](https://epi2me.nanoporetech.com/sc-gemx-2025.02/) supplies four libraries, two per cell line. The [optional preparation script](../scripts/prepare_gemx.py) takes one flow cell per library, verifies 13 SHA-256 checksums, reads the raw wf-single-cell transcript matrices and maps gene symbols with [GENCODE v32 via UCSC](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/wgEncodeGencodeAttrsV32.txt.gz). The resulting panel retains all 5,578 barcodes, 72 transcripts from 24 genes including *CLTA* and 816,904 counts. The measured transcript sets agree for these genes. **Cell line and chemistry are confounded** because 293T used 3′ v4 and Jurkat used 5′ v3. Use this comparison only to exercise the software. The ONT data stay outside the package under [CC BY-NC 4.0](https://registry.opendata.aws/ont-open-data/).
+
+```bash
+python scripts/prepare_gemx.py /tmp/gemx-cache /tmp/gemx.h5ad --download
+```
+
+The first run downloads about 94 MB. For offline use, omit `--download` and give a fresh output filename.
+
+```python
+import anndata as ad
+import allos as al
+
+human = ad.read_h5ad("/tmp/gemx.h5ad")
+qc = al.get.compare_qc(human, groupby="sample")
+pb = al.get.pseudobulk(human, "cell_line", replicate="sample")
+screen = al.tl.switch_search(pb, "cell_line", method="pooled")
+fit = al.tl.switch_search(pb, "cell_line", method="pseudobulk", replicate="sample", paired=False)
 ```

@@ -47,6 +47,8 @@ namespaces = false
 [tool.setuptools.package-data]
 allos = [
     "resources/mouse/cells.tsv",
+    "resources/mouse/cortex/counts.tsv.gz",
+    "resources/mouse/cortex/transcripts.tsv",
     "resources/mouse/e18/*.tsv",
     "resources/mouse/models.gtf",
     "resources/mouse/reads.bam",
@@ -54,6 +56,10 @@ allos = [
     "resources/mouse/spatial.h5ad",
     "resources/mouse/cbs1/CBS1_isomatrix.txt.gz",
     "resources/mouse/cbs1/tissue_positions_list.csv.gz",
+    "resources/mouse/cbs2/CBS2_isomatrix.txt.gz",
+    "resources/mouse/cbs2/tissue_positions_list.csv.gz",
+    "resources/mouse/mob/MOB_isomatrix.txt.gz",
+    "resources/mouse/mob/tissue_positions_list.csv.gz",
 ]
 
 [tool.pytest.ini_options]
