@@ -274,6 +274,17 @@ class TranscriptData:
         phase = model["cds_phase"][0 if model["strand"] == 1 else -1]
         return translate_cds(seq, phase)
 
+    def protein_to_genome(self, transcript_id: str, start: int, end: int) -> list[tuple[int, int]]:
+        """Map one-based inclusive residues to zero-based half-open genomic blocks.
+
+        Positions count complete codons in the annotated CDS. Return blocks in
+        translation order, including both pieces of a codon split by an intron.
+        No FASTA or protein annotations are required.
+        """
+        from ._coding import coding_model
+
+        return coding_model(self._row(transcript_id)).project(start, end)
+
     def get_gene_sequences(self, gene_name: str) -> dict[str, str]:
         """Return available spliced sequences keyed by full transcript ID."""
         return {

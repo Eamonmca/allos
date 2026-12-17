@@ -26,10 +26,12 @@ if TYPE_CHECKING:
 
     from ._overview import gene_body_coverage, qc_overview
     from ._profiles import coverage_tracks
+    from ._proteins import proteins
     from ._regions import group_embedding
     from ._style import figure_style
 
 _PUBLIC = {
+    "proteins": ("_proteins", "proteins"),
     "qc_overview": ("_overview", "qc_overview"),
     "gene_body_coverage": ("_overview", "gene_body_coverage"),
     "group_embedding": ("_regions", "group_embedding"),
@@ -44,6 +46,7 @@ __all__ = [
     "coverage_tracks",
     "figure_style",
     "transcripts",
+    "proteins",
     "switch_matrix",
     "switch_volcano",
     "switch_effects",

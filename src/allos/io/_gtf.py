@@ -14,7 +14,7 @@ import pandas as pd
 from ..transcript_data import TranscriptData
 
 _FIELDS = ("gene_symbol", "chrom", "strand", "gene_id", "transcript_name", "biotype", "protein_id")
-_KEYS = {*_FIELDS, "transcript_id", "transcript_version"}
+_KEYS = {*_FIELDS, "transcript_id", "transcript_version", "protein_version"}
 _ALIASES = {
     "gene_name": "gene_symbol",
     "transcript_biotype": "biotype",
@@ -24,6 +24,7 @@ _FEATURES = ("exon", "CDS", "5UTR", "3UTR", "UTR", "start_codon", "stop_codon")
 _KINDS = {name: i for i, name in enumerate(_FEATURES)}
 _UTR = {"five_prime_utr": "5UTR", "three_prime_utr": "3UTR"}
 _ENSEMBL = re.compile(r"(ENS[A-Z]*T[0-9]+)(?:\.([0-9]+))?")
+_PROTEIN = re.compile(r"(ENS[A-Z]*P[0-9]+)(?:\.([0-9]+))?")
 _ATTRIBUTE = re.compile(r'\s*([^\s;=]+)\s+(?:"((?:[^"\\]|\\.)*)"|([^";]+))\s*(?:;|$)')
 
 
@@ -69,6 +70,18 @@ def _transcript_id(attrs, versions, line):
     return tid
 
 
+def _protein_version(attrs, line):
+    """Normalise separate Ensembl protein versions before merging GTF rows."""
+    match = _PROTEIN.fullmatch(attrs.get("protein_id", ""))
+    if not match:
+        return
+    base, suffix = match.groups()
+    if suffix:
+        attrs["protein_id"] = base
+        if attrs.setdefault("protein_version", suffix) != suffix:
+            raise ValueError(f"GTF line {line}: conflicting protein_version for {base}")
+
+
 def _intervals(tid, packed):
     blocks = {}
     items = iter(packed)
@@ -98,6 +111,7 @@ def read_gtf(
 
     Exons are required for each model. Transcript IDs retain their versions,
     including versions stored separately in Ensembl's ``transcript_version``.
+    Ensembl protein IDs also retain a separate ``protein_version`` suffix.
     The reference keeps coordinates in ascending genomic order on both
     strands, with zero-based starts and exclusive ends. Gene symbols come
     from ``gene_name`` or ``gene_symbol`` when available. Pass ``gene_name_map``
@@ -133,6 +147,7 @@ def _parse_gtf(path):
                 raise ValueError(f"GTF line {line}: invalid CDS phase")
             attrs = _attributes(text, line)
             tid = _transcript_id(attrs, versions, line)
+            _protein_version(attrs, line)
             attrs.update(chrom=chrom, strand=strand)
             if tid not in models:
                 # Store four integers per feature until the final transcript order is known.
@@ -157,6 +172,10 @@ def _parse_gtf(path):
     skipped = 0
     for tid in list(models):
         meta, packed = models.pop(tid)
+        if "protein_version" in meta and _PROTEIN.fullmatch(meta.get("protein_id", "")):
+            if not meta["protein_version"].isdecimal():
+                raise ValueError(f"Invalid protein_version for {tid}")
+            meta["protein_id"] += "." + meta["protein_version"]
         intervals = _intervals(tid, packed)
         if intervals is None:
             skipped += 1

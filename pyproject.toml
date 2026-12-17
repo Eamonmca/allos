@@ -47,6 +47,7 @@ namespaces = false
 [tool.setuptools.package-data]
 allos = [
     "resources/human/gemx.gtf",
+    "resources/mouse/*.protein.json",
     "resources/mouse/supplement.gtf",
     "resources/mouse/e18/models.gtf",
     "resources/mouse/cells.tsv",

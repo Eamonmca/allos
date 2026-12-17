@@ -9,6 +9,8 @@ import pandas as pd
 from anndata import AnnData
 
 from . import _genes, _qc
+from ._proteins import PROTEINS
+from ._proteins import annotate_proteins as annotate_proteins
 from ._transfer import transfer_obs as transfer_obs
 from ._transfer import transfer_obsm as transfer_obsm
 from .transcript_data import COORDINATES, MODELS, SCHEMA, TranscriptData
@@ -24,6 +26,7 @@ def annotate_transcripts(
     a warning, and no overlap or contradictory assignments raise an error.
     Use ``overwrite=True`` to replace an existing annotation.
 
+    Replacing the models clears protein links. Reattach them after checking the new reference.
     Structures follow transcript slicing in ``.varm["allos_transcripts"]``.
     Only the schema, coordinate convention and GTF checksum go into
     ``.uns["allos"]``. No FASTA or local paths are needed to reopen them.
@@ -72,6 +75,9 @@ def annotate_transcripts(
             "Unmatched transcripts retain all their counts but have no structure.",
             stacklevel=2,
         )
+    if PROTEINS in adata.varm:
+        warn("Replacing transcript models clears attached protein annotations.", stacklevel=2)
+        del adata.varm[PROTEINS]
     adata.varm[MODELS] = table
     adata.uns["allos"] = {
         **meta,

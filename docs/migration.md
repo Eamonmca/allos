@@ -486,13 +486,68 @@ Use the full `level="transcript"` output from one SwitchSearch call and the corr
 
 Each increase is matched to decreases in proportion to their size. The smaller total after filtering limits the mass allocated. Each pair splits its share equally over its local differences. Contributions below `min_delta_psi=0.01` can leave a REMAINDER. Missing models and identical exon chains are UNRESOLVED. Inspect `status` for the reason. Sum `event_weight + unassigned_weight` once across the rows of a gene and contrast to recover the total shift, half the sum of absolute changes. This can exceed Δπ. Pair masses repeat across event rows. The allocation is descriptive, and `source_gene_fdr` refers only to the original gene test. Display emphasis has no effect on this calculation.
 
+## 14. Protein annotations
+
+**Draft for review.** [Tutorial 25](tutorials/25_protein_annotations.ipynb) starts with existing GTF models. It compares two *Bin1* proteins, checks *Myl6* and *Pkm* residue changes and recovers the records after saving H5AD. The feature store reads the original Allos `allos.protein_data` v1 JSON files. No extra package or online provider is needed for annotation or plotting.
+
+| Task | Call |
+| --- | --- |
+| Inspect a coding model | `al.get.proteins(adata, "Myl6")` or `al.get.proteins(td, "Myl6")` |
+| Read an existing record | `ref = al.ProteinAnnotations.load("reference.protein.json")` |
+| Attach it to the measured transcripts | `al.pp.annotate_proteins(adata, ref, taxon_id=10090)` |
+| See accepted features plus candidates | `al.get.protein_features(adata, "Myl6", include_candidates=True)` |
+| Map the first variable codon | `td.protein_to_genome("ENSMUST00000164181.1", 143, 143)` |
+| Plot RNA and protein tracks | `al.pl.proteins(adata, "Myl6", "cell_type", top_n=2, include_candidates=True)` |
+| Recover the complete evidence for selected rows | `ref = al.ProteinAnnotations.from_adata(adata[:, ids])` |
+| Write a new snapshot | `ref.save("reviewed.protein.json")` |
+
+### Reference identity
+
+A gene symbol or stable gene ID selects a locus. Feature transfer requires an exact transcript ID, a matching symbol, matching taxon, compatible coding length and exact protein ID. Ensembl versions in separate GTF fields are retained. For objects created before this change, reattach the versioned GTF if the saved ID lacks its suffix. An explicitly supplied taxon ID declares the sample organism. Use 10090 for mouse or 9606 for human. Allos checks the declaration against the records and against `adata.uns["taxon_id"]` when present. It cannot infer species from a gene symbol.
+
+`identity="protein_id"` means Allos checked IDs and length. To also compare the full CDS translation with the supplied protein sequence, pass `reference_fasta="genome.fa"` when attaching. This requires a matching genome assembly and chromosome names. Allos uses pysam and the existing standard-code translator. A successful comparison sets `identity="sequence"`. This check is required when the GTF omits the protein ID. A conflicting ID raises even with a FASTA. Special translation codes, programmed recoding and novel ORF prediction are outside this method.
+
+In a GTF, `aa_length` counts complete codons in spliced coding sequence, excluding an annotated terminal stop. A CDS with a leading phase or trailing partial codon is marked `partial_cds`. Internal phases check the reading frame. Only the initial phase removes leading bases. Some partial GENCODE translations include an extra leading X for an incomplete codon. Allos rejects a length mismatch here because accepting it would shift every subsequent residue position. Missing models, missing coding annotation, unknown initial phase and inconsistent coding paths have separate statuses and no inferred length. A model without an annotated CDS provides no evidence about translation.
+
+Residue positions are **one-based and inclusive**. Genomic intervals are **zero-based and half-open** and follow translation order. On the minus strand the first block has the highest coordinates. A codon crossing a splice junction maps to two blocks. A protein interval can have many blocks. Never include the intervening introns when counting coding bases.
+
+### Adding and reviewing an assertion
+
+Start with `al.ProteinAnnotations()`. Each registered protein needs its exact sequence without a terminal stop, taxon ID, name, gene symbol and versioned source. The example below uses records you supply. A source must identify the URI, title, version and exact location within that source. Record the sequence digest from the reference used to define the feature. Validate identity before reusing positions from a different source.
+
+```python
+ref = al.ProteinAnnotations()
+ref.add_protein(
+    protein_id, sequence, name=protein_name, gene_name=gene_symbol,
+    transcript_ids=[transcript_id], taxon_id=taxon_id, source=reference_source,
+)
+hit = ref.add_feature(
+    protein_id, label, start, end, feature_type="domain",
+    sequence_sha256=source_sequence_sha256, source=feature_source,
+    evidence=dict(reference=accession, taxon_id=taxon_id, method=method,
+                  actor=curator, mapping=rationale),
+)
+```
+
+An explicit `coordinate_system="0-based-half-open"` normalises an input interval once and preserves its original coordinates in the evidence. New features are candidates. Inspect `ref.annotations` before using `ref.review_feature(hit["annotation_id"], decision="accepted", actor=reviewer, reason=reason)`. You can also use `"rejected"` or `"candidate"`. Every decision appends a history entry. Acceptance records a reviewer's judgement. It does not show that a protein was expressed or a domain was active.
+
+### Saving and plotting
+
+Each attachment makes an independent snapshot in `adata.varm["allos_proteins"]` with the matching peptide, source, sequence digest, assertions and reviews. The genome and its file path remain external. Use native `write_h5ad` and `anndata.read_h5ad`. Slicing, `al.io.from_anndata`, `al.get.pseudobulk` and compatible `al.concat` joins keep the aligned links. Conflicting histories raise on join. Replacing the GTF clears protein links with a warning. A call to `annotate_proteins(..., overwrite=True)` replaces the matched rows, so recover the current store before editing existing reviews. Use `ref.protein(protein_id)` to inspect one sequence. Saving a standalone JSON requires a fresh filename.
+
+The plot uses the same transcript selection and colours as the other isoform plots. Full colour and the two highest mean usage values are the defaults. Supply `transcripts=` for exact IDs or `top_n=None` to see every measured model. Protein tracks share a linear scale in amino acids. Unreviewed features are hidden until requested and marked with hatching. Rejected features stay in the underlying records. An empty track can mean no reference, no feature calls or no accepted calls. It cannot establish domain loss.
+
+### Example sources
+
+- The original Allos *Myl6* and *Pkm* v1 snapshots describe mouse GRCm38 CDS translations from [Ensembl 102](https://ftp.ensembl.org/pub/release-102/gtf/mus_musculus/). Their four sequences also match the versioned [GENCODE M24 translations](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M24/gencode.vM24.pc_translations.fa.gz). Each comparison interval includes every residue from the first to the last mismatch. Check `evidence["positions"]` for the individual changes.
+- The [Bin1 preparation script](../scripts/prepare_proteins.py) verifies the GENCODE M24 translation file and the [Ensembl 99 mouse core](https://ftp.ensembl.org/pub/release-99/mysql/mus_musculus_core_99_38/) analysis, translation and protein feature tables. Analysis 9024 reports [Pfam](https://pfam-docs.readthedocs.io/en/latest/pfam.html) 32.0 via InterProScan 5.37-76.0. BAR (PF03114) and SH3_9 (PF14604) are candidate sequence matches. The short and long proteins carry the same SH3_9 sequence at residues 344–407 and 368–431, respectively. See [GENCODE releases](https://www.gencodegenes.org/mouse/releases.html) and [Ensembl data terms](https://www.ensembl.org/info/about/legal/disclaimer.html).
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
 | 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 
 For each step, agree on the public call and return value, record the old behaviour in tests, implement the change and document deliberate differences. Run the tests on the installed wheel and keep the tutorial executable.

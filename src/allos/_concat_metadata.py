@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from . import _genes
+from . import _genes, _proteins
 from .transcript_data import COORDINATES, MODELS, SCHEMA
 
 
@@ -51,6 +51,7 @@ def attach_metadata(result, datasets):
     if len(has_extra) > 1:
         raise ValueError("Provide obsm['unassigned'] for every dataset or omit it from all.")
     assignments, models, sources = [], [], []
+    proteins = []
     digest = None
     for data in datasets.values():
         table = None
@@ -61,6 +62,11 @@ def attach_metadata(result, datasets):
                 raise ValueError("Transcript models use different GTF references.")
             digest = current
             models.append(table.loc[matched].astype(object))
+        if _proteins.PROTEINS in data.varm:
+            if table is None:
+                raise ValueError("Protein annotations require transcript models.")
+            links = _proteins._table(data)
+            proteins.append(links.loc[links["reference_id"].ne("")].astype(object))
         codes, genes = _genes.gene_map(data, table)
         # Resolve IDs before subsetting. An excluded sibling may carry the only known ID.
         tx = genes.iloc[codes].set_axis(data.var_names)
@@ -76,6 +82,11 @@ def attach_metadata(result, datasets):
         result.uns.setdefault("allos", {}).update(
             schema=SCHEMA, coordinates=COORDINATES, gtf_sha256=digest
         )
+    if proteins:
+        result.varm[_proteins.PROTEINS] = _reconcile(proteins).reindex(
+            result.var_names, fill_value=""
+        )
+        _proteins.restore(result)
     codes, genes = _genes.gene_map(result)
     if sources:
         _attach_unassigned(result, sources, codes, genes)

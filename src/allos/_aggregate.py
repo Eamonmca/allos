@@ -8,6 +8,7 @@ from anndata import AnnData
 from scipy import sparse
 
 from . import _genes
+from ._proteins import PROTEINS
 from .io._core import _frame_values, _membership
 from .transcript_data import MODELS
 
@@ -194,7 +195,7 @@ def pseudobulk(
     result = AnnData(X=summed.copy(), layers={"counts": summed}, obs=obs, var=var.copy())
     info = result.uns["allos"] = deepcopy(adata.uns.get("allos", {}))
     info["pseudobulk"] = {"keys": keys, "layer": layer}
-    for key in (MODELS, "transcript_membership"):
+    for key in (MODELS, PROTEINS, "transcript_membership"):
         if key in adata.varm:
             result.varm[key] = adata.varm[key].copy()
     for key in [*keys, *covariates]:

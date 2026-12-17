@@ -113,7 +113,7 @@ def from_anndata(
         With a named source layer, the existing ``.X`` is copied unchanged.
         With ``use_raw=True``, ``.X`` starts from raw counts on the raw feature
         axis. The result keeps ``.obs``, the selected ``.var``, ``.obsm``,
-        ``.obsp``, ``.uns`` and aligned Allos transcript models. Other layers,
+        ``.obsp``, ``.uns`` and aligned Allos transcript and protein records. Other layers,
         raw snapshots and feature embeddings are omitted. The input is left
         unchanged. Reopen complete saved analyses with ``anndata.read_h5ad``.
     """
@@ -190,6 +190,10 @@ def from_anndata(
         if not models.index.equals(result.var_names):
             raise ValueError("Selected transcript IDs differ from the attached models.")
         result.varm[MODELS] = models.copy()
+        from .._proteins import PROTEINS
+
+        if PROTEINS in source_varm:
+            result.varm[PROTEINS] = source_varm[PROTEINS].copy()
     elif use_raw and MODELS in adata.varm:
         # This snapshot predates annotation and may have a different transcript axis.
         meta = result.uns["allos"]

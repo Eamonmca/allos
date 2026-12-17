@@ -365,6 +365,24 @@ For a second coronal section or the olfactory bulb, use `al.datasets.mouse_spati
 
 The [spatial tutorial](docs/tutorials/02_spatial_counts.ipynb) maps two transcripts each for *Myl6*, *Clta* and *Snap25*. From a checkout, install Scanpy and a notebook kernel with `python -m pip install ".[tutorials]"`. The [seven-gene subset](docs/counts.md) retains all 2,560 tissue spots from the CBS1 section of [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). Counts without a transcript assignment are available separately in `section.obsm["unassigned"]`.
 
+## Protein annotations
+
+[Compare the coding products of two mouse isoforms](docs/tutorials/25_protein_annotations.ipynb) using the existing transcript models. The extra 72 coding bases in one *Bin1* transcript move an SH3 prediction by 24 amino acids. Both matches cover the same amino-acid sequence and genomic blocks.
+
+```python
+import allos as al
+
+cells = al.datasets.mouse_cortex(annotate=True)
+pair = ["ENSMUST00000234496.1", "ENSMUST00000234857.1"]
+ref = al.ProteinAnnotations.example("Bin1")
+al.pp.annotate_proteins(cells, ref, taxon_id=10090)
+models = al.get.proteins(cells, "Bin1")
+hits = al.get.protein_features(cells, "Bin1", include_candidates=True)
+fig = al.pl.proteins(cells, "Bin1", transcripts=pair, include_candidates=True)
+```
+
+Hatching marks candidate features. Only accepted annotations appear by default. Omit the attachment step to inspect coding lengths directly from a GTF. The [reference and review rules](docs/migration.md#14-protein-annotations) explain how to load your own records, project residues and save the result.
+
 ## Development
 
 Edit [src/allos](src/allos) and keep examples in [docs/tutorials](docs/tutorials). Each tutorial imports the installed package. The [migration guide](docs/migration.md) tracks which modules have moved and what to review next.
