@@ -2,7 +2,7 @@
 
 Isoform-resolved single-cell and spatial transcriptomics with AnnData.
 
-This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage and inspect aligned reads. Offline mouse datasets are included. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
+This development branch moves Allos to ordinary Python modules, one workflow at a time. The available modules load transcript counts, annotate transcript structures, combine libraries, check count quality, plot isoform usage, inspect aligned reads and quantify exons and splice junctions. Offline mouse datasets are included. For the complete analysis and plotting toolkit, use [main](https://github.com/Eamonmca/allos/tree/main).
 
 ## Get started
 
@@ -218,6 +218,26 @@ reads = al.pl.read_structures(cells, "Myl6", bam=bam, groupby="cell_type", trans
 ```
 
 With your own annotated AnnData, use `al.pl.coverage(adata, "Myl6", bam=bam, groupby="cell_type")` and the matching `al.pl.read_structures` call. Supply one indexed BAM from the same library. Both views use [Trackplot](https://doi.org/10.1371/journal.pcbi.1011477). See [barcode matching and read counts](docs/migration.md#10-read-evidence) before comparing groups.
+
+## Exon and junction counts
+
+Use an annotated transcript matrix to see which features its assignments imply. Read an indexed BAM or a SiCeLoRe junction matrix for local splice support.
+
+```python
+import allos as al
+
+td = al.io.read_gtf(al.datasets.mouse_gtf())
+bam, cells = al.datasets.mouse_bam()
+spots = al.datasets.mouse_spatial()
+al.pp.annotate_transcripts(spots, td)
+exons = al.get.project_counts(spots, "exon", gene="Clta")
+junctions = al.get.project_counts(spots, "junction", gene="Clta")
+reads = al.io.read_bam_junctions(bam, cells, "Myl6", transcript_data=td)
+# For an existing SiCeLoRe file
+# umis = al.io.read_sicelore_junctions("sample_juncmatrix.txt.gz")
+```
+
+Each result is a separate AnnData with raw counts in `.layers["counts"]`. Check `.uns["allos"]["source"]` and `.uns["allos"]["unit"]` before comparing results. The [feature count tutorial](docs/tutorials/12_feature_counts.ipynb) traces a shared *Clta* exon through two different junctions. See [counting rules](docs/migration.md#12-exon-and-junction-counts).
 
 ## Spatial isoform counts
 

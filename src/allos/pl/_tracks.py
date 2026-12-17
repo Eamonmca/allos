@@ -1,10 +1,9 @@
 """Draw the same full-colour transcript rows for every plot."""
 
 import numpy as np
-import pandas as pd
 from matplotlib.patches import Rectangle
 
-from .. import get
+from .. import _genes, get
 from ..transcript_data import MODELS, TranscriptData
 from ._style import INK, MUTED
 
@@ -18,25 +17,8 @@ def models_for(adata, data, gene, transcript_data, *, all_measured=False):
     elif not isinstance(transcript_data, TranscriptData):
         raise TypeError("Pass a TranscriptData from al.io.read_gtf() as transcript_data.")
 
-    loci = set()
-    genes = set()
-    models = {}
-    for tid in data.measured.intersection(transcript_data.transcript_ids):
-        info = transcript_data.get_transcript_info(tid)
-        for key in ("gene_symbol", "gene_id"):
-            if key not in adata.var or not info[key]:
-                continue
-            observed = adata.var.at[tid, key]
-            if pd.notna(observed) and observed not in ("", info[key]):
-                raise ValueError(f"Conflicting {key} for transcript {tid!r}.")
-        if info["gene_id"]:
-            genes.add(info["gene_id"])
-        loci.add((info["chromosome"], info["strand"]))
-        if all_measured or tid in data.ids:
-            models[tid] = transcript_data.arrays(tid)
-    if len(genes) > 1 or len(loci) > 1:
-        raise ValueError(f"Multiple loci for {gene!r}. Select a single gene ID.")
-    return models
+    ids = _genes.model_ids(adata, data.measured, gene, transcript_data)
+    return {tid: transcript_data.arrays(tid) for tid in ids if all_measured or tid in data.ids}
 
 
 def _scale(models, *, intron_scale=0.08, padding=0):

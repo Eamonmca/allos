@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Mapping
 from functools import cached_property
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,13 @@ import pandas as pd
 MODELS = "allos_transcripts"
 SCHEMA = 1
 COORDINATES = "0-based half-open"
+
+
+def _junctions(exons):
+    """Positive gaps between consecutive exons in genomic order on either strand."""
+    for left, right in pairwise(exons):
+        if left[1] < right[0]:
+            yield left[1], right[0]
 
 
 class TranscriptData:
@@ -135,7 +143,9 @@ class TranscriptData:
             "strand": 1 if row.strand == "+" else -1,
             "span": (int(exons[0, 0]), int(exons[-1, 1])),
             "exons": exons,
-            "junctions": np.column_stack((exons[:-1, 1], exons[1:, 0])),
+            "junctions": np.asarray(list(_junctions(blocks["exon"])), dtype=np.int64).reshape(
+                -1, 2
+            ),
             "cds": np.asarray([block[:2] for block in cds], dtype=np.int64).reshape(-1, 2),
             "cds_phase": np.asarray([p if p is not None else -1 for _, _, p in cds], dtype=np.int8),
             "utr5": pairs("5UTR"),

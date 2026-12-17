@@ -308,14 +308,52 @@ mapped = lr[matched].copy()
 - **Embeddings.** Pass one or more exact `obsm` keys to copy every component. For coordinates alone, use `al.pp.transfer_obsm(lr, sr, key="X_umap", on=keys)`. Coordinates are copied from the original analysis. Neighbour graphs, colour palettes and images stay with the source.
 - **Existing fields.** Use `overwrite=True` to replace a requested field, including its unmatched rows. Matching keys, the concatenation label, Allos QC fields and count tables are protected. Copy a target view before editing it.
 
+## 12. Exon and junction counts
+
+**Draft for review.** [Tutorial 12](tutorials/12_feature_counts.ipynb) follows a shared *Clta* exon into two different splice junctions, counts *Myl6* reads and imports a synthetic SiCeLoRe file.
+
+| Question | Call | Source and unit |
+| --- | --- | --- |
+| Which assigned transcripts contain this exon? | `al.get.project_counts(adata, "exon", gene="Clta")` | `transcript` · `assignment` |
+| Which assignments imply this junction? | `al.get.project_counts(adata, "junction", gene="Clta")` | `transcript` · `assignment` |
+| Which junctions do alignments cross? | `al.io.read_bam_junctions("sample.bam", adata, "Clta", barcode_key="barcode")` | `bam` · `read` |
+| Which junctions did SiCeLoRe report? | `al.io.read_sicelore_junctions("sample_juncmatrix.txt.gz", sample="s1")` | `sicelore` · `umi` |
+
+### Shared layout
+
+Each call returns a separate observations × features AnnData. Use `.layers["counts"]` for raw counts and `.X` as an independent working copy. Store each with `.write_h5ad()` and reload with `anndata.read_h5ad()`. The input stays unchanged. Projection and BAM results copy observation annotations, embeddings and spatial coordinates. The original transcript matrix remains the input to transcript QC, gene totals, concatenation and isoform usage.
+
+- `.var` records `gene_symbol`, `start` and `end`. Intervals are zero-based and end-exclusive on both strands. A junction spans the skipped intron. Where available, `chrom`, `strand` and `gene_id` describe the reference locus.
+- `.var_names` uses `GENE:START-END` with normalised boundaries. Shared symbols need distinct stable IDs. Before matching feature names, verify feature type, assembly, gene identity and coordinate convention. A symbol alone cannot distinguish every locus.
+- `.uns["allos"]` records `feature_type`, `source`, `unit` and `coordinates`. Keep the three sources separate. Summing features can count one assignment, alignment or UMI multiple times.
+
+### Projection from transcript counts
+
+Attach the GTF once with `al.pp.annotate_transcripts`. Specify a symbol or stable ID, or omit `gene` for all modelled transcripts. Each count from the named layer (default `counts`) contributes once to every exact exon and every positive gap between consecutive exons in that model. Exons with distinct endpoints stay separate. A single-exon transcript contributes no junction. Counts do not establish read coverage or exon skipping.
+
+The sparse Boolean matrix in `.varm["transcript_membership"]` links features to the column order in `.uns["allos"]["transcript_ids"]`. The number of contributing models is in `.var["n_transcripts"]`. To inspect one transcript directly, use `al.get.transcripts(adata).arrays(transcript_id)` and select `"exons"` or `"junctions"`.
+
+A partial GTF raises a warning. The result records the excluded `n_unmodelled_transcripts` and `n_unmodelled_counts` for the selection at projection time. Gene-level unassigned counts stay separate. If the input came from `al.concat`, a feature is marked complete in `.varm["allos_measured"]` for a library only when the library measured every contributing model. A partial sum can still be positive.
+
+### Junctions from a BAM
+
+Use one indexed BAM per library. For transcript AnnData the window spans the measured models for the selected gene. To use all GTF models, pass the barcode-indexed observation table and `transcript_data=td`. With either input, both boundaries of each observed intron must fall inside the window. An unspliced locus can return zero columns. An eligible locus with no matching barcodes raises an error.
+
+The [coverage rules](#10-read-evidence) apply. Compare to `al.pl.coverage(..., padding=0)` with the same barcode and mapping-quality options. This reader counts primary alignments at exact CIGAR `N` positions without UMI deduplication. Gene symbol and strand identify the queried locus. Reads from overlapping genes can contribute. `.var["annotated"]` reports an exact junction match in the selected models. An unmatched site alone cannot establish a novel isoform.
+
+### SiCeLoRe junction matrices
+
+Use the tab-separated `juncmatrix` file with `junctionId` followed by cell barcodes. The reader accepts gzip, preserves barcode order and validates whole counts in bounded blocks. Use `gene_symbols={stable_id: symbol}` for prefixes that are stable gene IDs. The original label is saved in `.var["junction_id"]`. The file supplies no chromosome or strand.
+
+SiCeLoRe reports [distinct UMIs per cell and junction](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/Matrix.java#L122-L145). Its [reference matching](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/MoleculeDataset.java#L578-L606) can tolerate nearby splice sites. The [flanking exonic bases](https://github.com/ucagenomix/sicelore/blob/793db90c3d16fef31d8ad3f34792c595beff938a/src/main/java/org/ipmc/sicelore/utils/TranscriptRecord.java#L120-L154) `A-B` become the intron `[A, B-1)`. For example, `Myl6:128491033-128491720` becomes `Myl6:128491033-128491719`. Allos applies the conversion once. Do not pass an already converted table or a pooled `nbUmis` metrics file.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 12. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
-| 13. Junction tables | `junctions` | Which junction summaries should be returned or stored? |
+| 13. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
 | 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |
 | 15. Remaining plots | `transcript_plots`, `composed_plots`, `atlas_plots`, `protein_plots`, `visuals`, `color_palette` | Which plotting calls belong in `pl`, with consistent labels, grouping, colours and return types? |
 

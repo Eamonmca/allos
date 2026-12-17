@@ -30,6 +30,7 @@ def annotate_transcripts(
     """
     if adata.is_view:
         raise ValueError("Annotate an independent AnnData. Use .copy() on this view first.")
+    _genes.check_features(adata)
     if not adata.var_names.is_unique:
         raise ValueError("Transcript IDs must be unique.")
     if (
@@ -39,8 +40,6 @@ def annotate_transcripts(
     ):
         raise ValueError("Every transcript needs a nonempty var['gene_symbol'].")
     meta = adata.uns.get("allos", {})
-    if not isinstance(meta, dict):
-        raise ValueError("Expected uns['allos'] to be a metadata dictionary.")
     legacy = "_transcript_gtf" in adata.uns
     if not overwrite and (MODELS in adata.varm or "gtf_sha256" in meta or legacy):
         raise ValueError("Transcript models already attached. Use overwrite=True to replace them.")

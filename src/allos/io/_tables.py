@@ -42,8 +42,10 @@ def _read_table(path, *, delimiter, fields):
     with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, delimiter=delimiter, strict=True)
         header = next(reader, [])
-        if header[:2] != fields:
-            raise ValueError(f"Expected the first two columns to be {fields}")
+        if header[: len(fields)] != fields:
+            raise ValueError(f"Expected the header to start with {fields}")
+        if header == ["junctionId", "nbUmis"]:
+            raise ValueError("Expected a junction matrix with cell barcodes, received UMI metrics.")
         if "transcriptId" in fields and header[2:3] == ["nbExons"]:
             fields = [*fields, "nbExons"]
         n = len(fields)
@@ -61,9 +63,12 @@ def _read_table(path, *, delimiter, fields):
             features.extend(row[:n] for row in rows)
             blocks.append(_count_block([row[n:] for row in rows]))
 
-    if not blocks:
+    if blocks:
+        counts = sparse.vstack(blocks, format="csr").T.tocsr()
+    elif fields == ["junctionId"]:
+        counts = sparse.csr_matrix((len(barcodes), 0), dtype=np.int64)
+    else:
         raise ValueError("No transcript rows in the count table")
-    counts = sparse.vstack(blocks, format="csr").T.tocsr()
     obs = pd.DataFrame({"barcode": barcodes}, index=barcodes)
     var = pd.DataFrame(features, columns=fields)
     if "nbExons" in var:

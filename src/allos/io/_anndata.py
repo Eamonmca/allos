@@ -119,6 +119,9 @@ def from_anndata(
     """
     if not isinstance(adata, ad.AnnData):
         raise TypeError("Pass an AnnData object to from_anndata.")
+    from .._genes import check_features
+
+    check_features(adata)
     if use_raw and layer is not None:
         raise ValueError("Choose either layer or use_raw=True.")
     if not use_raw and layer is None:

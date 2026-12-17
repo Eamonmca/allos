@@ -1,14 +1,14 @@
 """Retrieve count summaries and transcript models from AnnData."""
 
 from collections.abc import Mapping
-from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from anndata import AnnData
 
-from . import _genes, _qc
+from . import _features, _genes, _qc
+from ._features import project_counts as project_counts
 from ._usage import usage as _usage
 from .transcript_data import TranscriptData
 
@@ -124,21 +124,14 @@ def gene_counts(
         counts = counts + _genes.unassigned_counts(adata, var)
         if (counts.data < 0).any():
             raise ValueError("Combined counts exceed the supported int64 range.")
-    result = AnnData(
-        X=counts.copy(),
-        layers={"counts": counts},
-        obs=adata.obs.copy(),
-        var=var,
-        obsm={key: value.copy() for key, value in adata.obsm.items() if key != "unassigned"},
+    return _features.count_result(
+        adata,
+        counts,
+        var,
+        feature_type="gene",
+        source_layer=layer,
+        include_unassigned=include_unassigned,
     )
-    if "spatial" in adata.uns:
-        result.uns["spatial"] = deepcopy(adata.uns["spatial"])
-    result.uns["allos"] = {
-        "feature_type": "gene",
-        "source_layer": layer,
-        "include_unassigned": include_unassigned,
-    }
-    return result
 
 
 def isoforms_per_gene(

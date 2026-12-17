@@ -60,13 +60,19 @@ def _gene_ids(adata, models):
     return ids.where(ids.ne(""), reference)
 
 
-def gene_map(adata, models=None):
-    """Map each measured transcript to one gene in first-seen order."""
+def check_features(adata, *, allow_gene=False):
+    """A read or assignment can contribute to multiple exon or junction columns."""
     meta = adata.uns.get("allos", {})
     if not isinstance(meta, dict):
         raise ValueError("Expected uns['allos'] to be a metadata dictionary.")
-    if meta.get("feature_type") == "gene":
-        raise ValueError("Expected transcript counts. This AnnData already contains gene counts.")
+    feature = meta.get("feature_type")
+    if feature in ("junction", "exon") or (feature == "gene" and not allow_gene):
+        raise ValueError(f"Expected transcript counts. This AnnData contains {feature} counts.")
+
+
+def gene_map(adata, models=None):
+    """Map each measured transcript to one gene in first-seen order."""
+    check_features(adata)
     if not adata.var_names.is_unique or "gene_symbol" not in adata.var:
         raise ValueError("Expected unique transcript IDs and var['gene_symbol'].")
     symbols = adata.var["gene_symbol"].astype(object)
@@ -114,14 +120,37 @@ def _positions(var, names):
     return positions
 
 
-def gene_mask(adata, gene, *, models=None):
+def gene_position(var, gene):
     if not isinstance(gene, str) or not gene.strip():
         raise ValueError("Provide one gene symbol or stable gene ID.")
+    return _positions(var, pd.Index([gene]))[0]
+
+
+def gene_mask(adata, gene, *, models=None):
     codes, var = gene_map(adata, models)
-    pos = _positions(var, pd.Index([gene]))[0]
+    pos = gene_position(var, gene)
     if pos < 0 and models is None:
         raise ValueError(f"Unknown gene {gene!r}.")
     return codes == pos
+
+
+def model_ids(adata, measured, gene, td):
+    """Match exact transcripts and validate the whole locus before selecting features."""
+    ids = measured.intersection(td.transcript_ids, sort=False)
+    rows = td._table.loc[ids]
+    for key in ("gene_symbol", "gene_id"):
+        if key in adata.var:
+            observed = adata.var.loc[ids, key].astype(object).fillna("")
+            conflict = observed.ne("") & rows[key].ne("") & observed.ne(rows[key])
+            if conflict.any():
+                raise ValueError(f"Conflicting {key} for transcript {ids[conflict][0]!r}.")
+    if (
+        rows.loc[rows["gene_id"].ne(""), "gene_id"].nunique() > 1
+        or rows["chrom"].nunique() > 1
+        or rows["strand"].nunique() > 1
+    ):
+        raise ValueError(f"Multiple loci for {gene!r}. Select a single gene ID.")
+    return ids
 
 
 def _integer_counts(counts):
@@ -146,6 +175,7 @@ def row_totals(counts):
 
 def count_layer(adata, layer, mask=None):
     """Select columns before validation so a one-gene query stays sparse and local."""
+    check_features(adata, allow_gene=True)
     # Some AnnData versions expose X as layers[None]. Only named layers hold counts.
     if not isinstance(layer, str) or layer not in adata.layers:
         raise ValueError(f"Missing counts layer {layer!r}.")

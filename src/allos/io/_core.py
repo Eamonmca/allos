@@ -135,6 +135,15 @@ def _set_gene_symbols(var: pd.DataFrame, source: GeneSymbols | None) -> None:
         del var[source]
 
 
+def _set_sample(cells, sample):
+    if sample is not None:
+        if not isinstance(sample, str) or not sample.strip():
+            raise ValueError("sample must be a nonempty string.")
+        if "sample" in cells and not cells["sample"].dropna().eq(sample).all():
+            raise ValueError("sample conflicts with the existing obs['sample'] labels.")
+        cells["sample"] = sample
+
+
 def from_counts(
     counts: pd.DataFrame | np.ndarray | sparse.spmatrix | sparse.sparray,
     *,
@@ -187,12 +196,7 @@ def _build(counts, *, obs, var, gene_symbols, sample, working=None):
     if (len(cells), len(transcripts)) != counts.shape:
         raise ValueError("Counts must have shape (len(obs), len(var)). Check the orientation.")
     _set_gene_symbols(transcripts, gene_symbols)
-    if sample is not None:
-        if not isinstance(sample, str) or not sample.strip():
-            raise ValueError("sample must be a nonempty string.")
-        if "sample" in cells and not cells["sample"].dropna().eq(sample).all():
-            raise ValueError("sample conflicts with the existing obs['sample'] labels.")
-        cells["sample"] = sample
+    _set_sample(cells, sample)
     x = _frame_values(counts) if labelled else counts
     _check_counts(x)
     if x.dtype == np.float16:
