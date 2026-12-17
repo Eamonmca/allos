@@ -214,3 +214,21 @@ fig = al.pl.isoform_replicates(pb, "NDUFV3", "cell_line", "sample", top_n=2)
 screen = al.tl.switch_search(pb, "cell_line", method="pooled")
 fit = al.tl.switch_search(pb, "cell_line", method="pseudobulk", replicate="sample", paired=False)
 ```
+
+## Human bulk tissues
+
+The [CLTB](gallery.md#cltb-across-tissues) and [TPM2](gallery.md#tpm2-across-tissues) examples use human long-read RNA-seq from [Glinos et al., Nature (2022)](https://doi.org/10.1038/s41586-022-05035-y). Each observation is a bulk sample. The bars divide a transcript’s pooled assigned reads by all assigned reads for its gene in that tissue. Deeper libraries contribute more to the pooled value.
+
+With Allos installed, run the following command once from the repository root. The [preparation script](../scripts/prepare_gtex.py) downloads approximately 80 MB, verifies the three SHA-256 checksums and writes `data/gtex/gtex.h5ad`. It reuses matching local input files and leaves an existing H5AD untouched.
+
+```bash
+python scripts/prepare_gtex.py data/gtex
+```
+
+- [GTEx v9 long-read counts](https://storage.googleapis.com/adult-gtex/long-read-data/v9/long-read-RNA-seq/quantification_gencode.counts.txt.gz) supply raw transcript read counts.
+- [GTEx v10 sample attributes](https://storage.googleapis.com/adult-gtex/annotations/v10/metadata-files/GTEx_Analysis_v10_Annotations_SampleAttributesDS.txt) supply tissue and assay labels matched by exact sample ID.
+- [GENCODE v26](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_26/gencode.v26.annotation.gtf.gz) supplies transcript models matched by versioned transcript ID.
+
+The selection retains 49 unsuffixed ONT cDNA samples across eight tissues from 43 donors. Seven tissues have six samples each and the left ventricle has seven. Some donors contributed to multiple tissues. The output contains all 15 quantified transcript models for the two genes, tissue labels and sequential sample names. Donor IDs are omitted. The examples describe selected tissue contrasts and cannot separate changes in cell composition from changes within a cell type.
+
+The data used for the analyses described here were obtained from the [GTEx Portal](https://www.gtexportal.org/home/) on 12/17/26.

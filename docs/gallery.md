@@ -2,14 +2,16 @@
 
 [Allos](../README.md) · [User guide](guide.md) · [Tutorials](guide.md#tutorials) · [Data sources](counts.md)
 
-Every figure here uses the public Allos API and mouse data included with the package. Run any example independently. The [single-cell](tutorials/21_single_cell_gallery.ipynb) and [spatial](tutorials/22_spatial_gallery.ipynb) notebooks walk through the analyses.
+Open **Show Python** below a plot to reproduce it. The mouse examples use data bundled with Allos. For human bulk RNA-seq, [prepare the GTEx panel](counts.md#human-bulk-tissues) once. The [single-cell](tutorials/21_single_cell_gallery.ipynb) and [spatial](tutorials/22_spatial_gallery.ipynb) notebooks include the rendered results.
 
 | Explore | Plots |
 | --- | --- |
-| Single cells | [Heatmap](#pkm-across-cell-types) · [Dot plot](#clta-usage-and-detection) · [UMAP](#clta-in-single-cells) |
+| Quality control | [Compare libraries](#compare-e18-libraries) · [Preview a spatial filter](#spatial-quality-control) |
+| Single cells | [Heatmap](#pkm-across-cell-types) · [Dot plot](#clta-usage-and-detection) · [UMAP](#clta-in-single-cells) · [Cell types and usage](#clta-by-cell-type) |
 | Replicates and tissue | [Paired mice](#myl6-across-eight-mice) · [Spatial density](#myl6-in-a-brain-section) |
 | Read evidence | [Coverage](#myl6-splice-junctions) · [Individual alignments](#myl6-read-structures) |
 | SwitchSearch | [Effect sizes](#switches-in-the-olfactory-bulb) · [Spatial usage](#plp1-in-tissue) · [Concordance](#agreement-between-sections) |
+| Human bulk RNA-seq | [CLTB](#cltb-across-tissues) · [TPM2](#tpm2-across-tissues) |
 | Coding sequence | [Predicted domains](#bin1-protein-domains) · [Amino acid differences](#pkm-protein-sequences) |
 
 <details>
@@ -35,6 +37,50 @@ with al.pl.figure_style():
 </details>
 
 **Reading the plots.** Transcript usage (PSI) is the fraction of a gene’s assigned counts belonging to one transcript. The default two rows use all measured transcripts of the gene in the denominator. Set `top_n=None` to show every isoform. Exon spacing is schematic unless you set `intron_scale=1`.
+
+## Compare E18 libraries
+
+The two SiCeLoRe libraries measured different transcript sets. Restrict the comparison to their 27 shared transcripts across seven genes. A minimum of ten counts on this small panel would retain **77.4%** of labelled cells in s190 and **71.0%** in s951. This preview leaves the cells unchanged.
+
+![Counts, detected transcripts and retention for two E18 libraries using only the shared transcript IDs.](images/e18-qc.png)
+
+<details>
+<summary>Show Python · <code>al.pl.compare_qc</code></summary>
+
+```python
+import allos as al
+
+cells = al.datasets.mouse_e18("umap")
+shared = cells[:, cells.varm["allos_measured"].all(axis=1)].copy()
+fig = al.pl.compare_qc(shared, groupby="sample", min_counts=10, figsize=(9, 2.1))
+```
+
+</details>
+
+[Check library quality](tutorials/07_quality_control.ipynb) · [Back to plots](#plot-gallery)
+
+## Spatial quality control
+
+In the CBS1 mouse brain section, requiring at least 100 assigned counts and 50 detected transcripts would remove **212 of 2,532 spots** but keep **98.4%** of assigned counts on this 253-gene panel. Look for red clusters inside the tissue before applying a cutoff. The [density maps](#myl6-in-a-brain-section) retain all 2,532 spots.
+
+![The same mouse brain section coloured by assigned counts, transcript diversity and which spots a filter would exclude.](images/spatial-qc.png)
+
+<details>
+<summary>Show Python · <code>al.pl.spatial_qc</code></summary>
+
+```python
+import allos as al
+
+spots = al.datasets.mouse_spatial(section="CBS1", panel="publication")
+spots = spots[spots.obs["region"] != "Outside"].copy()
+limits = dict(min_counts=100, min_transcripts=50)
+preview = al.pp.filter_cells(spots, **limits, preview=True)
+fig = al.pl.spatial_qc(spots, **limits, figsize=(8.6, 3.25))
+```
+
+</details>
+
+[Explore the tissue sections](tutorials/22_spatial_gallery.ipynb) · [Back to plots](#plot-gallery)
 
 ## Pkm across cell types
 
@@ -83,6 +129,41 @@ fig = al.pl.isoform_dotplot(cells, "Clta", "cell_type", label_event="SE", figsiz
 
 [Compare grouped plots](tutorials/05_isoform_plots.ipynb) · [Back to plots](#plot-gallery)
 
+## Clta by cell type
+
+The same 1,121 cells appear in all three panels. The middle map shows usage of the upper transcript in the [dot plot](#clta-usage-and-detection), and the right map shows the lower transcript. IP denotes intermediate progenitors and CR denotes Cajal–Retzius cells. Grey marks cells with fewer than three assigned *Clta* counts.
+
+![A cell type UMAP alongside two aligned usage maps for Clta transcripts that include or skip a 54-nucleotide exon.](images/clta-cells.png)
+
+<details>
+<summary>Show Python · <code>al.pl.group_embedding + al.pl.isoform_embedding</code></summary>
+
+```python
+import allos as al
+import matplotlib.pyplot as plt
+
+cells = al.datasets.mouse_e18("umap", annotate=True)
+fig, axes = plt.subplots(1, 3, figsize=(10.5, 4.65), sharex=True, sharey=True)
+fig.subplots_adjust(left=0, right=1, top=0.89, bottom=0.07, wspace=0.04)
+al.pl.group_embedding(cells, "cell_type", ax=axes[0], size=10, legend_loc="on data",
+                      labels={"Interm. prog.": "IP", "Cajal–Retzius": "CR"})
+axes[0].set_title("Cell type", fontsize=11, weight="bold", color="#253444")
+for ax, tid, title, colour in [
+    (axes[1], "ENSMUST00000107849.9", "With the 54-nt exon", "#0072B2"),
+    (axes[2], "ENSMUST00000170241.7", "Without the 54-nt exon", "#AD7100"),
+]:
+    al.pl.isoform_embedding(
+        cells, "Clta", metric="psi", transcripts=[tid], min_gene_counts=3, size=9, ax=ax
+    )
+    ax.set_title(title, fontsize=11, weight="bold", color=colour)
+_, bottom, width, height = axes[1].get_position(original=True).bounds
+axes[0].set_position([axes[0].get_position(original=True).x0, bottom, width, height])
+```
+
+</details>
+
+[Compare the two transcripts](#clta-in-single-cells) · [Back to plots](#plot-gallery)
+
 ## Clta in single cells
 
 Each dot represents the same cell in both maps. Of 1,121 cells, 598 have at least three assigned *Clta* counts. Grey marks cells below that threshold. The embedding was calculated from the full gene count matrix.
@@ -130,7 +211,7 @@ fig = al.pl.isoform_replicates(cells, "Myl6", **design, label_event="SE")
 
 ## Myl6 in a brain section
 
-The right-hand transcript includes the 45-nt exon. In section CBS1 it accounts for **10%** of assigned *Myl6* counts in CA3 (54/526) and **73%** in the hypothalamus (308/422). Those fractions come from regional counts. Each map shows smoothed density scaled to that transcript’s own peak.
+The right-hand transcript includes the 45-nt exon. In section CBS1 it accounts for **10%** of assigned *Myl6* counts in CA3 (54/526) and **73%** in the hypothalamus (308/422). Those fractions come from regional counts. The maps show smoothed transcript densities on a shared colour scale. Each transcript’s counts are normalised to sum to one before smoothing.
 
 ![Two Myl6 transcript models above spatial maps of 2,532 spots from mouse brain section CBS1.](images/myl6-spatial.png)
 
@@ -273,6 +354,56 @@ fig = al.pl.switch_concordance(
 </details>
 
 [Check cross-section agreement](tutorials/22_spatial_gallery.ipynb) · [Back to plots](#plot-gallery)
+
+## CLTB across tissues
+
+The blue *CLTB* transcript includes a 54-nt exon. It accounts for 2,904 of 3,111 assigned *CLTB* reads in cerebellar hemisphere and just 1 of 873 in lung. These are pooled read fractions from human bulk samples. Tissue composition can contribute to the difference.
+
+![A stacked bar chart shows high usage of the upper CLTB transcript in three brain regions and low usage in the other five tissues.](images/gtex-cltb.png)
+
+<details>
+<summary>Show Python · <code>al.pl.isoform_stacked_bar</code></summary>
+
+```python
+import allos as al
+import anndata as ad
+
+bulk = ad.read_h5ad("data/gtex/gtex.h5ad")
+bulk.obs["tissue"] = bulk.obs["tissue"].cat.rename_categories(lambda s: s.replace(" ", "\n"))
+pair = ["ENST00000310418.8", "ENST00000345807.6"]
+fig = al.pl.isoform_stacked_bar(
+    bulk, "CLTB", "tissue", transcripts=pair, label_event="SE", figsize=(9.4, 3.8)
+)
+```
+
+</details>
+
+[Prepare the GTEx data](counts.md#human-bulk-tissues) · [Back to plots](#plot-gallery)
+
+## TPM2 across tissues
+
+The blue *TPM2* transcript accounts for **91.7%** of assigned *TPM2* reads in lung (7,491/8,166) and **1.05%** in skeletal muscle (3,034/289,809). The grey portion collects all other measured isoforms outside the displayed pair.
+
+![Two TPM2 transcript models beside stacked bars for eight GTEx tissues. The blue transcript predominates in lung and the orange transcript in skeletal muscle.](images/gtex-tpm2.png)
+
+<details>
+<summary>Show Python · <code>al.pl.isoform_stacked_bar</code></summary>
+
+```python
+import allos as al
+import anndata as ad
+
+bulk = ad.read_h5ad("data/gtex/gtex.h5ad")
+bulk.obs["tissue"] = bulk.obs["tissue"].cat.rename_categories(lambda s: s.replace(" ", "\n"))
+pair = ["ENST00000378292.7", "ENST00000360958.6"]
+fig = al.pl.isoform_stacked_bar(
+    bulk, "TPM2", "tissue", transcripts=pair, figsize=(9.4, 3.8)
+)
+```
+
+</details>
+
+[Prepare the GTEx data](counts.md#human-bulk-tissues) · [Back to plots](#plot-gallery)
 
 ## Bin1 protein domains
 

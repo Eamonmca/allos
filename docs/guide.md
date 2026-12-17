@@ -4,7 +4,9 @@
 
 ## Tutorials
 
-Each notebook uses the installed package. The mouse examples run offline after installation. The human GEM-X example uses a [separate download](counts.md#human-gem-x-comparison).
+Open a notebook on GitHub to read the code with its saved plots and tables. To run it yourself, follow the [installation instructions](#installation).
+
+The mouse examples use bundled data. The saved results for **07** and **24** also include optional full-matrix examples. Without the additional inputs, those cells use a smaller example or skip the optional analysis. **16** uses a [separate human GEM-X download](counts.md#human-gem-x-comparison).
 
 | Workflow | Notebooks |
 | --- | --- |
