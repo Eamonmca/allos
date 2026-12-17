@@ -425,6 +425,24 @@ With edgePython 0.5.1 and no true switches, at least one adjusted p-value was �
 
 The positive control planted 30 large changes per study over 48 runs. All 1,440 were detected in each design. This measures sensitivity for those simulated effects only.
 
+### SwitchSearch plots
+
+**Draft for review.** [Tutorial 20](tutorials/20_switch_plots.ipynb) starts with complete transcript results for each SiT section. Pass one original call at a time, keeping all eligible genes. Choosing a pair or displaying fewer labels leaves the original BH adjustment unchanged.
+
+| Question | Call | Interpretation |
+| --- | --- | --- |
+| How many genes pass each comparison? | `al.pl.switch_matrix(tx)` | Use `stat="leaders"` for hits with a supported change of leader, `"tested"` for denominators or `"fraction"` for the proportion passing. |
+| How large and well supported are the changes? | `al.pl.switch_volcano(tx, pairs=[("A", "B"), ("A", "C")])` | Each point is one gene. The axes share scales across panels. Triangles indicate capped values, including numerical zeros. |
+| Which transcript shifted, and from what starting fraction? | `al.pl.switch_effects(tx, pair=("A", "B"))` | One tested transcript per gene, ranked by absolute PSI shift within that gene. The gene q-value applies to the whole test. |
+| Does the same transcript shift in two sections? | `al.pl.switch_concordance(first, second, pair=("A", "B"))` | Match measured transcript sets, then select the jointly tested transcript with the largest absolute shift in either result. Both axes use pooled PSI, including when comparing two pseudobulk analyses. |
+| How similar are the overall profiles? | `al.pl.isoform_similarity(adata, "region")` | Spearman correlation of mean cell or spot PSI across transcripts with coverage in both groups. Use the original observations. This is a separate descriptive analysis. |
+
+`al.get.switch_matrix` and `al.get.isoform_similarity` return symmetric DataFrames. A dash in a switch matrix indicates no eligible tests. A zero in the hit matrix means genes were tested and none passed the chosen threshold. After CSV export, supply `groups` to restore the full group order including missing pairs. For side-by-side matrices, pass a mapping of panel names to result tables. Each table retains its own adjustment.
+
+For both gene and transcript output, one gene contributes at most one hit per pair. By default require adjusted p ≤ 0.05 and Δπ ≥ 0.10. Report both thresholds alongside exported figures. Pseudobulk plots use equal-replicate means by default. Switching to `effect="pooled"` changes the weighting for effect size and leadership and keeps the model and p-values.
+
+Request `level="transcript"` for effects, concordance and signed volcanoes. Positive ΔPSI means higher usage in the first group. For `signed=True`, the volcano orients gene Δπ using the largest absolute tested transcript shift, with ties resolved by transcript ID. In a two-transcript gene the two shifts are complementary, so the sign depends on which transcript represents the gene. Use the PSI endpoints to interpret the direction. Spatial agreement across adjacent sections is descriptive.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.

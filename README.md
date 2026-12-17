@@ -211,6 +211,27 @@ Start with the [within-section analysis](docs/tutorials/19_switch_regions.ipynb)
 
 Install the `scanpy` and `switch` extras to run the entire set. Tutorial 16 requires an [optional external input](docs/counts.md#human-gem-x-comparison). Set `ALLOS_GEMX_H5AD` to its absolute path for offline testing. The other five new tutorials use only bundled count panels.
 
+### Plot a screen and inspect a gene
+
+The [SwitchSearch plotting tutorial](docs/tutorials/20_switch_plots.ipynb) follows a layer-specific change in *Plp1* from the full screen to transcript structures and tissue maps. For a smaller example, compare the same mice across cell classes.
+
+```python
+import allos as al
+
+cells = al.datasets.mouse_cortex()
+al.pp.annotate_transcripts(cells, al.datasets.mouse_gtf())
+classes = ["Neuron", "Glia", "Supportive"]
+pair = ("Neuron", "Glia")
+tx = al.tl.switch_search(cells, "cell_class", groups=classes, method="pseudobulk",
+                         replicate="sample", paired=True, level="transcript")
+al.pl.switch_matrix(tx)
+al.pl.switch_volcano(tx, pairs=pair)
+al.pl.switch_effects(tx, pair=pair)
+al.pl.isoform_replicates(cells, "Myl6", "cell_class", "sample", groups=classes)
+```
+
+By default, a hit has a BH-adjusted gene p-value ≤ 0.05 and Δπ ≥ 0.10. A change in the leading isoform is a separate observation. For pseudobulk, plots use equally weighted replicate means. Set `effect="pooled"` to see the count-weighted effect with the same test. See [plotting conventions](docs/migration.md#switchsearch-plots) for missing pairs and cross-section comparisons.
+
 ## Plot isoforms
 
 The [draft plotting tutorial](docs/tutorials/05_isoform_plots.ipynb) uses the saved models above.

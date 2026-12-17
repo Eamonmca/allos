@@ -1,4 +1,4 @@
-"""Isoform and quality-control plots on AnnData. Matplotlib is loaded only when drawing a figure.
+"""Isoform, quality-control and SwitchSearch plots. Matplotlib is loaded only when drawing a figure.
 
 By default each function returns a Matplotlib Figure. Isoform plots use a gene symbol
 or stable ID. Grouped plots use an obs column. Coordinate plots can rank transcripts
@@ -20,6 +20,11 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 __all__ = [
+    "switch_matrix",
+    "switch_volcano",
+    "switch_effects",
+    "switch_concordance",
+    "isoform_similarity",
     "coverage",
     "read_structures",
     "isoform_embedding",
@@ -709,4 +714,190 @@ def read_structures(
         palette=palette,
         figsize=figsize,
         show=show,
+    )
+
+
+def switch_matrix(
+    results,
+    *,
+    groups=None,
+    stat="hits",
+    fdr=0.05,
+    min_delta=0.10,
+    effect="auto",
+    labels=None,
+    figsize=None,
+) -> Figure:
+    """Plot the lower triangle of get.switch_matrix, with a dash for untested pairs.
+
+    Supply a single results DataFrame or a mapping of panel names to separate
+    results for a shared scale. stat selects 'hits', 'leaders', 'tested' or
+    'fraction'. Use labels to map original group names to short display names.
+    """
+    from collections.abc import Mapping
+
+    from ..get import switch_matrix as compute
+
+    tables = results if isinstance(results, Mapping) else {None: results}
+    if not tables:
+        raise ValueError("Provide at least one result table.")
+    matrices = {
+        key: compute(value, groups=groups, stat=stat, fdr=fdr, min_delta=min_delta, effect=effect)
+        for key, value in tables.items()
+    }
+    return _renderer("_switch_matrix")(matrices, stat=stat, labels=labels, figsize=figsize)
+
+
+def isoform_similarity(
+    adata,
+    groupby,
+    *,
+    transcripts=None,
+    groups=None,
+    layer="counts",
+    cluster=False,
+    labels=None,
+    figsize=None,
+) -> Figure:
+    """Show Spearman correlations between mean cell or spot PSI profiles.
+
+    Use the original observations. See get.isoform_similarity for missing data
+    and panel rules. Pass cluster=True to reorder both axes by complete linkage.
+    """
+    from ..get import isoform_similarity as compute
+
+    table = compute(
+        adata, groupby, transcripts=transcripts, groups=groups, layer=layer, cluster=cluster
+    )
+    return _renderer("_switch_matrix")(
+        {None: table}, stat="similarity", labels=labels, figsize=figsize
+    )
+
+
+def switch_volcano(
+    results,
+    *,
+    pairs=None,
+    fdr=0.05,
+    min_delta=0.10,
+    effect="auto",
+    signed=False,
+    top_n=5,
+    ncols=3,
+    max_log=None,
+    figsize=None,
+) -> Figure:
+    """Plot gene Δπ against the original gene-level BH adjustment for each pair.
+
+    Pass a (first, second) tuple or a list of tuples in the original order.
+    Use signed=True with level='transcript' to orient the gene magnitude by
+    the largest absolute tested ΔPSI (first minus second, ties by transcript ID).
+    This direction depends on the selected transcript. The default Δπ is unsigned.
+    Annotate up to top_n hits per pair, smallest q first. Values beyond max_log
+    and numerical zeros are drawn at the cap. See get.switch_matrix for hit rules.
+    """
+    import numpy as np
+
+    from .._switch_results import _keys, prepare, representative, select_pairs
+    from ..tl import _integer
+
+    top_n = _integer("top_n", top_n, 5, 0)
+    ncols = _integer("ncols", ncols, 3)
+    genes, tx, available = prepare(
+        results, fdr=fdr, min_delta=min_delta, effect=effect, detail=signed
+    )
+    pairs = select_pairs(available, pairs)
+    if signed:
+        keys = _keys(genes)
+        shifts = representative(tx)[[*keys, "delta_psi"]]
+        genes = genes.merge(shifts, how="left", on=keys, validate="one_to_one")
+        if (genes.delta_psi.fillna(0).eq(0) & genes.effect.gt(1e-12)).any():
+            raise ValueError("Cannot assign direction without a nonzero tested shift.")
+        genes["effect"] *= np.sign(genes.delta_psi)
+    genes = genes[genes.set_index(["group_1", "group_2"]).index.isin(pairs)]
+    return _renderer("_volcano")(
+        genes,
+        pairs,
+        fdr=fdr,
+        min_delta=min_delta,
+        top_n=top_n,
+        ncols=ncols,
+        signed=signed,
+        max_log=max_log,
+        figsize=figsize,
+    )
+
+
+def switch_effects(
+    results,
+    *,
+    pair=None,
+    genes=None,
+    top_n=10,
+    fdr=0.05,
+    min_delta=0.10,
+    effect="auto",
+    figsize=None,
+) -> Figure:
+    """Show PSI endpoints for each gene's most shifted tested transcript.
+
+    Supply level='transcript' and the original ordered pair. Within each gene
+    break ties by transcript ID. Rank hits first, then absolute ΔPSI and gene q.
+    Restrict genes by symbol or ID. Pass top_n=None to show all selected genes.
+    Both points and hit rules follow effect as in get.switch_matrix.
+    """
+    from .._switch_results import prepare, representative, select_pairs
+    from ..tl import _integer
+
+    top_n = _integer("top_n", top_n, None)
+    _, tx, available = prepare(results, fdr=fdr, min_delta=min_delta, effect=effect, detail=True)
+    selected = select_pairs(available, pair)
+    if len(selected) != 1:
+        raise ValueError("Select one ordered pair.")
+    a, b = selected[0]
+    rows = representative(tx[tx.group_1.eq(a) & tx.group_2.eq(b)])
+    if rows.empty:
+        raise ValueError("No tested transcripts for this pair.")
+    if genes is not None:
+        requested = [genes] if isinstance(genes, str) else list(genes)
+        ids = rows.get("gene_id", rows.gene_symbol)
+        if not requested or set(requested) - set(ids) - set(rows.gene_symbol):
+            raise ValueError("Select genes tested in this comparison.")
+        rows = rows[ids.isin(requested) | rows.gene_symbol.isin(requested)]
+    rows = rows.sort_values(
+        ["hit", "magnitude", "p_value_adj", "gene_symbol"], ascending=[False, False, True, True]
+    )
+    return _renderer("_switch_effects")(rows.iloc[:top_n], (a, b), figsize=figsize)
+
+
+def switch_concordance(
+    first,
+    second,
+    *,
+    pair,
+    labels=("First", "Second"),
+    top_n=5,
+    fdr=0.05,
+    min_delta=0.10,
+    figsize=None,
+) -> Figure:
+    """Compare signed pooled ΔPSI for the same transcript in two result tables.
+
+    Pass complete level='transcript' results from the same method and the
+    same ordered pair. Genes need identical measured transcript sets. The
+    jointly tested transcript with the largest absolute shift in either table
+    represents each gene. Both axes show pooled first-group minus second-group
+    PSI. Each screen keeps its own gene q-values. Agreement is descriptive.
+    """
+    from ..tl import _integer
+
+    return _renderer("_concordance")(
+        first,
+        second,
+        pair=pair,
+        labels=labels,
+        top_n=_integer("top_n", top_n, 5, 0),
+        fdr=fdr,
+        min_delta=min_delta,
+        figsize=figsize,
     )
