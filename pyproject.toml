@@ -46,6 +46,9 @@ namespaces = false
 
 [tool.setuptools.package-data]
 allos = [
+    "resources/human/gemx.gtf",
+    "resources/mouse/supplement.gtf",
+    "resources/mouse/e18/models.gtf",
     "resources/mouse/cells.tsv",
     "resources/mouse/cortex/counts.tsv.gz",
     "resources/mouse/cortex/regions.tsv.gz",

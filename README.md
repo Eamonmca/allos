@@ -16,6 +16,19 @@ Allos requires Trackplot, pysam, Matplotlib and Seaborn. The command above insta
 
 **[Open the test notebook in Colab](https://colab.research.google.com/github/Eamonmca/allos/blob/scverse/docs/tutorials/06_colab.ipynb)** or [view its source](docs/tutorials/06_colab.ipynb). The notebook uses the private branch, public mouse counts and the repository tests. In Colab, grant this notebook access to a secret named `GITHUB_TOKEN` with read-only Contents access to this repository. Then choose **Runtime → Run all**. Keep the token out of notebook cells.
 
+### Run an annotated example
+
+```python
+import allos as al
+
+cells = al.datasets.mouse_e18("umap", annotate=True)
+fig = al.pl.isoform_heatmap(cells, "Clta", "cell_type", top_n=2)
+```
+
+Try the [single-cell and read gallery](docs/tutorials/21_single_cell_gallery.ipynb), [spatial gallery](docs/tutorials/22_spatial_gallery.ipynb) and [human GEM-X comparison](docs/tutorials/16_switch_gemx.ipynb). The galleries use the `scanpy` and `switch` extras. From a checkout, install them with `python -m pip install -e ".[tutorials,switch]"`.
+
+Pass `annotate=True` to any mouse count loader to include the matching transcript structures. The original counts-only calls still work. For a local human panel use `al.datasets.human_gemx("gemx.h5ad")`. See [how to download the human data and export all panels](docs/counts.md#keep-the-tutorial-datasets-on-disk).
+
 ### Bring your own AnnData
 
 ```python
@@ -64,10 +77,11 @@ The [first tutorial](docs/tutorials/01_datasets.ipynb) walks through the counts,
 | `al.datasets.mouse_gtf()` | `Path` | Six genes covering the spatial example plus *Myl6* and *Pkm*. |
 | `al.datasets.mouse_e18("s190")` or `"s951"` | `AnnData` | Seven genes from each E18 source matrix with original cell barcodes. |
 | `al.datasets.mouse_e18("umap")` | `AnnData` | 1,121 cells with counts for seven genes and coordinates calculated from the full libraries. |
-| `al.datasets.mouse_spatial(section="MOB", panel="publication")` | `AnnData` | 253 genes selected from Supplementary Table S5, with original anatomical labels. Also available for CBS1 and CBS2. |
+| `al.datasets.mouse_spatial(section="MOB", panel="publication")` | `AnnData` | 253 genes selected from Supplementary Table S5, with original anatomical labels. In MOB, 252 have measured transcripts. Also available for CBS1 and CBS2. |
 | `al.datasets.mouse_gtf(panel="publication")` | `Path` | GENCODE M24 annotation for every measured model in the three sections. |
 | `al.datasets.mouse_cortex()` | `AnnData` | 1,838 panel-positive cells from eight mice. |
 | `al.datasets.mouse_brain()` | `AnnData` | 5,582 panel-positive cells from 22 libraries and five brain regions. |
+| `al.datasets.human_gemx("gemx.h5ad")` | `AnnData` | 5,578 barcodes from four libraries with 72 annotated transcripts. The ONT counts are external. |
 | `al.datasets.mouse_bam()` | `tuple[Path, DataFrame]` | 62 indexed *Myl6* alignments and 47 cell labels keyed by the anonymised CB tag. The reads omit sequence and quality fields. |
 
 The spatial and alignment examples come from separate measurements. The spatial transcript IDs include their versions.

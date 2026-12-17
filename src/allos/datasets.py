@@ -1,4 +1,4 @@
-"""Load small mouse examples bundled with Allos. All loaders work offline."""
+"""Count panels for tutorials. Only human_gemx(download=True) can fetch data."""
 
 from pathlib import Path
 from warnings import catch_warnings, filterwarnings
@@ -6,17 +6,46 @@ from warnings import catch_warnings, filterwarnings
 import anndata as ad
 import pandas as pd
 
+from ._gemx import human_gemx as human_gemx
 from .io import from_anndata, from_counts, read_sicelore
 
-__all__ = ["mouse_bam", "mouse_brain", "mouse_cortex", "mouse_e18", "mouse_gtf", "mouse_spatial"]
+__all__ = [
+    "human_gemx",
+    "mouse_bam",
+    "mouse_brain",
+    "mouse_cortex",
+    "mouse_e18",
+    "mouse_gtf",
+    "mouse_spatial",
+]
 
 # Stable filesystem paths let alignment readers discover the adjacent BAM index.
 _MOUSE = Path(__file__).parent / "resources" / "mouse"
 
 
-def mouse_e18(sample: str = "s190") -> ad.AnnData:
+def _with_models(data, panel, annotate):
+    """Keep the original counts and require exact annotation for a tutorial panel."""
+    if not isinstance(annotate, bool):
+        raise TypeError("annotate must be a boolean.")
+    if annotate:
+        from .io import read_gtf
+        from .pp import annotate_transcripts
+
+        models = read_gtf(mouse_gtf(panel=panel))
+        missing = data.var_names.difference(models.transcript_ids)
+        if len(missing):
+            raise ValueError(f"Missing bundled transcript structures: {missing.tolist()}")
+        annotate_transcripts(data, models)
+        if "gene_id" not in data.var:
+            data.var["gene_id"] = models._table.loc[data.var_names, "gene_id"]
+        data.uns["annotation_release"] = "GENCODE M18" if panel == "e18" else "GENCODE M24"
+    return data
+
+
+def mouse_e18(sample: str = "s190", *, annotate: bool = False) -> ad.AnnData:
     """Load seven genes of raw E18 mouse brain transcript counts.
 
+    Set annotate=True to attach all measured GENCODE M18 transcript models.
     Choose ``"s190"`` (190 cells, 27 transcripts) or ``"s951"`` (951 cells,
     34 transcripts). Each panel keeps all barcodes from its SiCeLoRe table,
     including those with no assigned counts for these seven genes. Panel
@@ -60,13 +89,14 @@ def mouse_e18(sample: str = "s190") -> ad.AnnData:
             ordered=True,
         )
         data.obsm["X_umap"] = xy.to_numpy(dtype="float32")
-        return data
+        data.uns["counts_accessions"] = accessions
+        return _with_models(data, "e18", annotate)
     data = read_sicelore(_MOUSE / "e18" / f"{sample}.tsv")
     data.uns["counts_accession"] = accessions[sample]
-    return data
+    return _with_models(data, "e18", annotate)
 
 
-def mouse_cortex() -> ad.AnnData:
+def mouse_cortex(*, annotate: bool = False) -> ad.AnnData:
     """Load a six-gene visual cortex panel from eight mice (Joglekar et al., 2024).
 
     The 1,838 panel-positive cells have sample, age, cell_class, cell_subclass
@@ -78,11 +108,12 @@ def mouse_cortex() -> ad.AnnData:
     Transcript ends remain unresolved. Use this subset for demonstrations
     of usage and paired analysis. The sampling precludes estimating cell
     composition or library-wide QC. Cell names are local aliases.
+    Set annotate=True to attach the 23 measured GENCODE M24 models.
     """
-    return _brain_panel(include_regions=False)
+    return _with_models(_brain_panel(include_regions=False), "extended", annotate)
 
 
-def mouse_brain() -> ad.AnnData:
+def mouse_brain(*, annotate: bool = False) -> ad.AnnData:
     """Load 22 libraries from 12 mice across five regions (Joglekar et al., 2024).
 
     Extends mouse_cortex with hippocampus, cerebellum, thalamus and striatum.
@@ -94,8 +125,9 @@ def mouse_brain() -> ad.AnnData:
     The same six-gene intron-chain matching rules as mouse_cortex apply.
     Only cells with a matching UMI in the sampled records are represented.
     Use for demonstrating analysis of count data and incomplete designs.
+    Set annotate=True to attach the 23 measured GENCODE M24 models.
     """
-    return _brain_panel(include_regions=True)
+    return _with_models(_brain_panel(include_regions=True), "extended", annotate)
 
 
 def _brain_panel(*, include_regions: bool) -> ad.AnnData:
@@ -122,7 +154,11 @@ def _brain_panel(*, include_regions: bool) -> ad.AnnData:
 
 
 def mouse_spatial(
-    *, section: str | None = None, full_section: bool = False, panel: str = "demo"
+    *,
+    section: str | None = None,
+    full_section: bool = False,
+    panel: str = "demo",
+    annotate: bool = False,
 ) -> ad.AnnData:
     """Load raw spatial transcript counts for mouse brain (GSE153859).
 
@@ -142,6 +178,8 @@ def mouse_spatial(
         only unassigned counts for Sept5. The boolean sit_CBS1, sit_CBS2 and
         sit_MOB columns in var mark published gene lists, and sit_ISS marks
         genes targeted for in situ sequencing in Table S3.
+    annotate
+        Attach all measured GENCODE M24 transcript models to the returned AnnData.
 
     Returns
     -------
@@ -158,7 +196,12 @@ def mouse_spatial(
         data = ad.read_h5ad(_MOUSE / "spatial.h5ad")
         # The original file repeats its transcript index as a column.
         del data.var["transcriptId"]
-        return from_anndata(data, gene_symbols="geneId")
+        result = from_anndata(data, gene_symbols="geneId")
+        if annotate:
+            result.uns.update(
+                section="CBS1", counts_accession="GSM4656183", positions_accession="GSM4656180"
+            )
+        return _with_models(result, "extended", annotate)
 
     accessions = {
         "CBS1": ("GSM4656183", "GSM4656180"),
@@ -205,7 +248,7 @@ def mouse_spatial(
             data.var[f"sit_{column}"] = data.var["gene_symbol"].map(membership[column]).astype(bool)
         data.uns["panel"] = panel
     data.uns.update(section=section, counts_accession=counts, positions_accession=coordinates)
-    return data
+    return _with_models(data, "publication" if panel == "publication" else "extended", annotate)
 
 
 def mouse_gtf(*, panel: str = "demo") -> Path:
@@ -216,13 +259,19 @@ def mouse_gtf(*, panel: str = "demo") -> Path:
     pathlib.Path
         A six-gene GTF covering every transcript in the default spatial
         example plus selected Myl6 and Pkm models. Coverage of the full
-        section is partial. With panel="publication", return all 1,230
+        section is partial. Use panel="extended" for the seven-gene M24
+        reference or "e18" for the M18 E18 reference. With panel="publication",
+        return all 1,230
         versioned GENCODE M24 models in the three publication sections.
     """
+    if panel == "extended":
+        return _MOUSE / "supplement.gtf"
+    if panel == "e18":
+        return _MOUSE / "e18" / "models.gtf"
     if panel == "publication":
         return _MOUSE / "sit" / "models.gtf.gz"
     if panel != "demo":
-        raise ValueError("Choose panel='demo' or 'publication'.")
+        raise ValueError("Choose panel='demo', 'e18', 'extended' or 'publication'.")
     return _MOUSE / "models.gtf"
 
 

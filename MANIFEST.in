@@ -7,3 +7,5 @@ include scripts/prepare_cortex.py scripts/prepare_gemx.py scripts/check_switch_s
 include scripts/prepare_sit.py scripts/prepare_regions.py
 include tests/data/isoquant/LICENSE tests/data/isoquant/isoquant.transcript_model_counts.tsv
 include tests/data/flames/transcript_count.csv.gz
+include scripts/prepare_demo_models.py scripts/prepare_gemx_models.py
+include scripts/export_datasets.py

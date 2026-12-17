@@ -1,5 +1,34 @@
 # Count data for Allos
 
+## Keep the tutorial datasets on disk
+
+Use `annotate=True` with `mouse_e18`, `mouse_brain`, `mouse_cortex` or `mouse_spatial` to attach the models for every measured transcript. These loaders default to counts with their original metadata. The human loader includes models by default. You can reopen an annotated H5AD without a reference genome or external GTF.
+
+```python
+import anndata as ad
+import allos as al
+
+cells = al.datasets.mouse_e18("umap", annotate=True)
+cells.write_h5ad("e18.h5ad", compression="gzip")
+cells = ad.read_h5ad("e18.h5ad")
+models = al.get.transcripts(cells, gene="Clta")
+fig = al.pl.isoform_heatmap(cells, "Clta", "cell_type", top_n=2)
+```
+
+The [single-cell gallery](tutorials/21_single_cell_gallery.ipynb) and [spatial gallery](tutorials/22_spatial_gallery.ipynb) use the public API throughout. For [human GEM-X](tutorials/16_switch_gemx.ipynb) supply the file in the notebook directory or set `ALLOS_GEMX_H5AD` to its path. Otherwise the notebook downloads the source files.
+
+From an installed checkout choose one command and a new output directory.
+
+```bash
+python scripts/export_datasets.py mouse-panels
+python scripts/export_datasets.py all-panels --gemx gemx.h5ad
+python scripts/export_datasets.py downloaded-panels --download --cache gemx-cache
+```
+
+The [exporter](../scripts/export_datasets.py) reopens each file and checks the axes, counts, metadata, coordinates and model coverage. It writes 12 mouse H5ADs, the optional human H5AD, an indexed example BAM with matching labels and annotation, `datasets.csv` and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` inside the new directory. Keep the integer counts in `.layers["counts"]`. Group by `.var["gene_symbol"]` and identify transcripts by `.var_names`. The two E18 libraries contribute to the UMAP, the brain panel includes the cortex subset, and the spatial crops and alternative panels reuse spots. Count each biological sample only once.
+
+The [E18 data](https://pmc.ncbi.nlm.nih.gov/articles/PMC7423900/) use GENCODE M18. The other mouse examples use M24. Two *Gnas* transcripts have identical exon coordinates but different coding annotations across these releases. Use `mouse_gtf(panel="e18")`, `mouse_gtf(panel="extended")` or `mouse_gtf(panel="publication")` for direct access. The default `mouse_gtf()` keeps the compact six-gene reference for the BAM and crop. To rebuild the additional models, use the [mouse extraction script](../scripts/prepare_demo_models.py) with the [M18](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M18/gencode.vM18.annotation.gtf.gz) and [M24](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M24/gencode.vM24.annotation.gtf.gz) releases.
+
 ## Spatial publication panel
 
 Load the original regional labels and gene lists from [Lebrigand et al. (2023)](https://doi.org/10.1093/nar/gkad169). The union of the three lists in Supplementary Table S5 contains 253 genes. Table S7 confirms 61 shared between the two coronal sections. Table S3 lists nine genes targeted for in situ sequencing. The four flags in `.var` are gene-level membership indicators, not independent validation of specific models.
@@ -7,11 +36,10 @@ Load the original regional labels and gene lists from [Lebrigand et al. (2023)](
 ```python
 import allos as al
 
-bulb = al.datasets.mouse_spatial(section="MOB", panel="publication")
-models = al.io.read_gtf(al.datasets.mouse_gtf(panel="publication"))
+bulb = al.datasets.mouse_spatial(section="MOB", panel="publication", annotate=True)
 tissue = bulb[bulb.obs.region.ne("Outside")].copy()
 screen = al.tl.switch_search(tissue, "region", method="pooled")
-fig = al.pl.isoform_heatmap(tissue, "Plp1", "region", transcript_data=models)
+fig = al.pl.isoform_heatmap(tissue, "Plp1", "region", top_n=2)
 ```
 
 | Section | S5 genes | Tissue spots | Anatomical regions | Transcript IDs | Assigned | Unassigned |
@@ -170,15 +198,19 @@ python scripts/prepare_wf.py /path/to/jurkat /tmp/jurkat_tiny
 python scripts/prepare_gemx.py /tmp/gemx-cache /tmp/gemx.h5ad --download
 ```
 
-The first run downloads about 94 MB. For offline use, omit `--download` and give a fresh output filename.
+The first run downloads about 94 MB. For offline use, omit `--download` and give a fresh output filename. Alternatively call `al.datasets.human_gemx(cache_dir="gemx-cache", download=True)` once and reuse the cache with `download=False`. The [model builder](../scripts/prepare_gemx_models.py) matches the measured IDs to [GENCODE v32](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/gencode.v32.annotation.gff3.gz). It retains the input transcript IDs and records the original versioned IDs separately.
+
+```bash
+python scripts/prepare_gemx_models.py /tmp/gemx-cache gencode.v32.annotation.gff3.gz /tmp/gemx.gtf
+```
 
 ```python
-import anndata as ad
 import allos as al
 
-human = ad.read_h5ad("/tmp/gemx.h5ad")
+human = al.datasets.human_gemx("/tmp/gemx.h5ad")
 qc = al.get.compare_qc(human, groupby="sample")
 pb = al.get.pseudobulk(human, "cell_line", replicate="sample")
+fig = al.pl.isoform_replicates(pb, "NDUFV3", "cell_line", "sample", top_n=2)
 screen = al.tl.switch_search(pb, "cell_line", method="pooled")
 fit = al.tl.switch_search(pb, "cell_line", method="pseudobulk", replicate="sample", paired=False)
 ```
