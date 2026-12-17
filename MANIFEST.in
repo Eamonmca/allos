@@ -1,7 +1,8 @@
 include docs/tutorials/*.ipynb
 include tests/*.py
 prune legacy
-include docs/counts.md docs/migration.md
+include docs/counts.md docs/migration.md docs/guide.md docs/gallery.md
+include docs/images/*.png
 include scripts/prepare_cbs1.py scripts/prepare_wf.py scripts/prepare_e18.py
 include scripts/prepare_cortex.py scripts/prepare_gemx.py scripts/check_switch_search.py
 include scripts/prepare_sit.py scripts/prepare_regions.py
