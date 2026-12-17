@@ -174,8 +174,8 @@ def pseudobulk(
     # H5AD converts repeated strings to sorted categories. Freeze contrast order first.
     original = adata.obs[groupby].dtype
     if isinstance(original, pd.CategoricalDtype) or all(isinstance(v, str) for v in labels):
-        obs[groupby] = pd.Categorical(
-            obs[groupby], categories=labels, ordered=getattr(original, "ordered", False)
+        obs[groupby] = pd.Categorical.from_codes(
+            meta.group.to_numpy(), categories=labels, ordered=getattr(original, "ordered", False)
         )
     # A retained condition can later become groupby. Preserve its first-seen
     # order just as for the original group, including when writing to H5AD.

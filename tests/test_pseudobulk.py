@@ -173,3 +173,15 @@ def test_pooling_drops_cell_qc_and_preserves_feature_annotations(cells):
     assert bulk.var.columns.tolist() == ["gene_symbol", "allos_custom"]
     assert "allos_total_counts" in cells.var
     assert bulk.obs.psbulk_counts.tolist() == [273]
+
+
+@pytest.mark.filterwarnings("error:Constructing a Categorical")
+def test_selected_ordered_groups_reuse_pooling_codes(cells):
+    cells.obs["region"] = pd.Categorical(
+        cells.obs.region, categories=["Hip", "Other", "Ctx"], ordered=True
+    )
+    bulk = al.get.pseudobulk(cells, "region", groups=["Ctx"], replicate="donor")
+    assert bulk.obs.region.cat.ordered
+    assert bulk.obs.region.cat.categories.tolist() == ["Ctx"]
+    assert bulk.obs.region.tolist() == ["Ctx", "Ctx"]
+    assert bulk.obs.psbulk_cells.tolist() == [2, 1]
