@@ -181,6 +181,8 @@ def from_anndata(
         if not panels.index.equals(result.var_names):
             raise ValueError("Selected transcript IDs differ from the input panels.")
         result.varm["allos_measured"] = panels.copy()
+        if "allos_measured_any" in source_varm:
+            result.varm["allos_measured_any"] = source_varm["allos_measured_any"].copy()
     elif use_raw and "allos_measured" in adata.varm:
         result.uns.get("allos", {}).pop("concat_label", None)
     if MODELS in source_varm:

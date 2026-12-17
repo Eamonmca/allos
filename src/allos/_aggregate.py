@@ -49,6 +49,16 @@ def design(adata, groupby, replicate, covariates):
     return covariates
 
 
+def cell_weights(adata):
+    """Read the number of original cells per profile, including after H5AD reload."""
+    if "psbulk_cells" not in adata.obs:
+        raise ValueError("Missing pseudobulk metadata in obs['psbulk_cells'].")
+    weights = adata.obs["psbulk_cells"].to_numpy()
+    if weights.dtype.kind not in "iu" or (weights < 1).any() or weights.sum(dtype=float) >= 2**63:
+        raise ValueError("Expected positive integer psbulk_cells within int64 range.")
+    return weights.astype(np.int64, copy=False)
+
+
 def aggregate(adata, counts, codes, size, replicate, covariates):
     """Return a sample table and sums without copying AnnData or expanding missing pairs."""
     if replicate is None:
@@ -62,10 +72,7 @@ def aggregate(adata, counts, codes, size, replicate, covariates):
         meta = pd.DataFrame({"group": groups, "rep": names.take(samples)})
     operator = bins(positions, len(meta))
     if "pseudobulk" in adata.uns.get("allos", {}):
-        weights = adata.obs["psbulk_cells"].to_numpy()
-        if weights.dtype.kind not in "iu" or (weights < 1).any():
-            raise ValueError("Expected positive integer psbulk_cells.")
-        meta["cells"] = operator @ weights
+        meta["cells"] = operator @ cell_weights(adata)
     else:
         meta["cells"] = np.diff(operator.indptr).astype(np.int64, copy=False)
     valid = positions >= 0
@@ -84,7 +91,7 @@ def panels(adata, operator):
     """Encode the set of input libraries for each row, sharing identical panel flags."""
     measured = adata.varm.get("allos_measured")
     if measured is None:
-        return None, None
+        return None, None, None
     label = adata.uns.get("allos", {}).get("concat_label")
     if (
         label not in adata.obs
@@ -106,7 +113,26 @@ def panels(adata, operator):
     flags = pd.DataFrame(
         {f"panel_{n}": measured.iloc[:, list(ids)].all(axis=1) for ids, n in profiles.items()}
     )
-    return flags, np.asarray(index)
+    # A False in the intersection can mean either a partial panel or an
+    # unused column in a union. Keep the union too, even across repeated pooling.
+    any_input = adata.varm.get("allos_measured_any")
+    if any_input is None:
+        if "pseudobulk" in adata.uns.get("allos", {}):
+            # Earlier files recorded only intersections. Treat ambiguous IDs as partial.
+            return flags, flags | True, np.asarray(index)
+        any_input = measured
+    elif (
+        not isinstance(any_input, pd.DataFrame)
+        or not any_input.columns.equals(measured.columns)
+        or not all(pd.api.types.is_bool_dtype(t) for t in any_input.dtypes)
+        or any_input.isna().any().any()
+        or (measured & ~any_input).any().any()
+    ):
+        raise ValueError("Invalid allos_measured_any panel flags.")
+    union = pd.DataFrame(
+        {f"panel_{n}": any_input.iloc[:, list(ids)].any(axis=1) for ids, n in profiles.items()}
+    )
+    return flags, union, np.asarray(index)
 
 
 def pseudobulk(
@@ -129,7 +155,8 @@ def pseudobulk(
     X and layers["counts"] are separate CSR matrices. obs["psbulk_cells"]
     counts original cells or spots, and obs["psbulk_counts"] sums the retained
     features. Transcript models and feature metadata follow the columns.
-    Unassigned counts stay separate. Cell embeddings are omitted.
+    Unassigned counts stay separate. Cell embeddings and derived Allos count
+    QC columns are omitted. Retained string labels preserve their group order.
 
     Use replicate="donor" to retain biological replication for SwitchSearch.
     Dot plots, violins and mean per-cell CP10k require the original data.
@@ -150,27 +177,39 @@ def pseudobulk(
         obs[groupby] = pd.Categorical(
             obs[groupby], categories=labels, ordered=getattr(original, "ordered", False)
         )
+    # A retained condition can later become groupby. Preserve its first-seen
+    # order just as for the original group, including when writing to H5AD.
+    for key in [*keys[1:], *covariates]:
+        values = obs[key]
+        if not isinstance(values.dtype, pd.CategoricalDtype) and all(
+            isinstance(v, str) for v in values
+        ):
+            obs[key] = pd.Categorical(values, categories=pd.unique(values))
     obs.index = pd.Index([f"pb_{i}" for i in range(len(meta))])
     obs["psbulk_cells"] = meta.cells.to_numpy()
     obs["psbulk_counts"] = _genes.row_totals(summed)
-    result = AnnData(X=summed.copy(), layers={"counts": summed}, obs=obs, var=adata.var.copy())
+    # A subset changes feature totals and cell prevalence is lost in sums.
+    derived = ["total_counts", "n_cells_by_counts", "mean_counts", "gene_counts", "pct_gene_counts"]
+    var = adata.var.drop(columns=[f"allos_{name}" for name in derived], errors="ignore")
+    result = AnnData(X=summed.copy(), layers={"counts": summed}, obs=obs, var=var.copy())
     info = result.uns["allos"] = deepcopy(adata.uns.get("allos", {}))
     info["pseudobulk"] = {"keys": keys, "layer": layer}
     for key in (MODELS, "transcript_membership"):
         if key in adata.varm:
             result.varm[key] = adata.varm[key].copy()
-    for key in keys:
+    for key in [*keys, *covariates]:
         palette = adata.uns.get(f"{key}_colors")
         categories = getattr(adata.obs[key].dtype, "categories", None)
         if palette is not None and categories is not None and len(palette) == len(categories):
             order = categories.get_indexer(obs[key].cat.categories)
             result.uns[f"{key}_colors"] = np.asarray(palette)[order]
     if "allos_measured" in adata.varm:
-        flags, index = panels(adata, operator)
+        flags, union, index = panels(adata, operator)
         label = "allos_panel"
         while label in result.obs:
             label = "_" + label
         result.varm["allos_measured"] = flags
+        result.varm["allos_measured_any"] = union
         result.obs[label] = flags.columns.take(index)
         info["concat_label"] = label
     if "unassigned" in adata.obsm:

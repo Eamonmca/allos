@@ -96,3 +96,170 @@ def test_confounded_or_varying_covariates(data):
     data.obs.loc["c0", "batch"] = "B"
     with pytest.raises(ValueError, match="constant"):
         _run(data, covariates=["batch"])
+
+
+def _replace_gene(data, pairs):
+    """Provide explicit g0 counts for a,b,c,d in A then a,b,c,d in B."""
+    x = data.layers["counts"].toarray()
+    x[:, [0, 30, 60]] = 0
+    x[:8, [0, 30]] = pairs
+    data.layers["counts"] = x
+
+
+@pytest.mark.parametrize("depth", [10, 500])
+@pytest.mark.parametrize("paired", [True, False])
+def test_depth_cannot_substitute_for_covered_replicates(data, depth, paired):
+    pytest.importorskip("edgepython")
+    if not paired:
+        data.obs["donor"] = data.obs.group + data.obs.donor
+    x = np.zeros((8, 2), dtype=int)
+    x[0, 0], x[5, 1] = depth, depth
+    _replace_gene(data, x)
+    result = _run(data, paired=paired)
+    assert "g0" not in set(result.gene_symbol) and len(result) == 29
+    assert result.attrs["skipped_coverage"] == [("A", "B", 1)]
+    assert result.n_covered_1.eq(4).all() and result.n_covered_2.eq(4).all()
+    assert result.n_pairs.eq(4).all() if paired else result.n_pairs.isna().all()
+
+
+def test_pairing_must_match_covered_donors_by_id(data):
+    pytest.importorskip("edgepython")
+    # Two covered on each side, zero donors covered in both.
+    _replace_gene(data, [[20, 30], [15, 40], [0, 0], [0, 0], [0, 0], [0, 0], [40, 35], [30, 20]])
+    assert "g0" not in _run(data, paired=True).gene_symbol.values
+    data.obs["donor"] = data.obs.group + data.obs.donor
+    assert "g0" in _run(data, paired=False).gene_symbol.values
+    assert "g0" not in _run(data, paired=False, min_replicates=3).gene_symbol.values
+
+
+def test_both_psi_summaries_and_opposite_directions(data, tmp_path):
+    import anndata as ad
+
+    pytest.importorskip("edgepython")
+    _replace_gene(
+        data, [[90, 10], [200, 800], [0, 0], [0, 0], [800, 200], [10, 90], [0, 0], [0, 0]]
+    )
+
+    def tx(obj, **kwargs):
+        table = _run(obj, paired=True, level="transcript", **kwargs)
+        return table[table.gene_symbol == "g0"].set_index("transcript_id")
+
+    result = tx(data)
+    row = result.loc["t0.1"]
+    assert row.n_replicates_1 == row.n_replicates_2 == 4
+    assert row.n_covered_1 == row.n_covered_2 == row.n_pairs == 2
+    assert row.psi_1 == pytest.approx(290 / 1100)
+    assert row.psi_2 == pytest.approx(810 / 1100)
+    assert row.delta_psi == pytest.approx(-520 / 1100)
+    assert row.replicate_psi_1 == pytest.approx(0.55)
+    assert row.replicate_psi_2 == pytest.approx(0.45)
+    assert row.replicate_delta_psi == pytest.approx(0.1)
+    assert row.replicate_delta_pi == pytest.approx(0.1)
+    assert row.dominant_transcript_1 == row.replicate_dominant_transcript_2 == "t30.1"
+    assert row.dominant_transcript_2 == row.replicate_dominant_transcript_1 == "t0.1"
+    assert row.dominance_switch and row.replicate_dominance_switch
+    np.testing.assert_allclose(
+        result[["psi_1", "psi_2", "replicate_psi_1", "replicate_psi_2"]].sum(), 1
+    )
+    reverse = tx(data, groups=["B", "A"]).loc[result.index]
+    np.testing.assert_allclose(result.replicate_delta_psi, -reverse.replicate_delta_psi)
+    path = tmp_path / "bulk.h5ad"
+    al.get.pseudobulk(data, "group", replicate="donor").write_h5ad(path)
+    pd.testing.assert_frame_equal(result, tx(ad.read_h5ad(path)), rtol=1e-8, atol=1e-12)
+
+
+def test_paired_psi_excludes_one_sided_coverage_and_counts_minor_isoforms(data):
+    pytest.importorskip("edgepython")
+    _replace_gene(
+        data, [[30, 10], [40, 10], [500, 0], [0, 0], [20, 20], [20, 30], [0, 0], [0, 100]]
+    )
+    data.layers["counts"][0, 60] = 2
+    tx = _run(data, paired=True, level="transcript").set_index("transcript_id")
+    row = tx.loc["t0.1"]
+    assert row.n_covered_1 == row.n_covered_2 == 3 and row.n_pairs == 2
+    assert row.psi_1 == pytest.approx(570 / 592)
+    assert row.replicate_psi_1 == pytest.approx((30 / 42 + 40 / 50) / 2)
+    assert row.replicate_psi_2 == pytest.approx((20 / 40 + 20 / 50) / 2)
+    assert not tx.at["t60.1", "tested"]
+    assert tx.at["t60.1", "replicate_psi_1"] == pytest.approx(1 / 42)
+    assert "g0" not in _run(data, paired=True, min_gene_counts=41).gene_symbol.values
+
+
+def test_gene_coverage_requires_at_least_one_fitted_transcript(data):
+    pytest.importorskip("edgepython")
+    x = np.zeros((8, 2), dtype=int)
+    x[0] = [20, 30]
+    x[4] = [30, 20]
+    _replace_gene(data, x)
+    data.layers["counts"][[1, 5], 60] = 1
+    assert "g0" not in _run(data).gene_symbol.values
+    with pytest.raises(ValueError, match="min_gene_counts"):
+        _run(data, min_gene_counts=0)
+
+
+def test_independent_condition_order_and_psi_survive_save(data, tmp_path):
+    import anndata as ad
+
+    pytest.importorskip("edgepython")
+    data.obs["donor"] = data.obs.group + data.obs.donor
+    data.obs["condition"] = data.obs.group.map({"A": "untreated", "B": "treated"})
+    data.obs["cell_type"] = "T"
+    pb = al.get.pseudobulk(data, "cell_type", replicate="donor", covariates=["condition"])
+
+    def compare(obj):
+        return al.tl.switch_search(
+            obj,
+            "condition",
+            method="pseudobulk",
+            replicate="donor",
+            paired=False,
+            min_cells=2,
+            level="transcript",
+        )
+
+    before = compare(pb)
+    assert before.group_1.eq("untreated").all()
+    path = tmp_path / "condition.h5ad"
+    pb.write_h5ad(path)
+    saved = ad.read_h5ad(path)
+    pd.testing.assert_frame_equal(before, compare(saved), rtol=1e-8)
+    expected = al.get.isoform_usage(data, "g0", "condition", replicate="donor")
+    for side, label in enumerate(["untreated", "treated"], 1):
+        means = expected[expected.condition == label].groupby("transcript_id").psi.mean()
+        actual = before[before.gene_symbol == "g0"].set_index("transcript_id")
+        np.testing.assert_allclose(actual[f"replicate_psi_{side}"], means.loc[actual.index])
+
+
+def test_one_sided_coverage_cannot_drive_the_fit_or_rescue_a_transcript(data):
+    pytest.importorskip("edgepython")
+    _replace_gene(
+        data, [[20, 20], [20, 20], [500, 0], [0, 0], [20, 20], [20, 20], [0, 0], [0, 500]]
+    )
+    # Coverage in c and d is entirely on one side. The fit for g0 must be
+    # identical to fitting on a and b alone, even at very high unmatched depth.
+    joint = data[data.obs.donor.isin(["a", "b"])].copy()
+
+    def gene(obj):
+        return _run(obj, paired=True, level="transcript").set_index("transcript_id").loc["t0.1"]
+
+    ref = gene(joint)
+    row = gene(data)
+    assert row.n_pairs == 2 and row.delta_psi > 0.8 and row.replicate_delta_psi == 0
+    assert row.p_value == pytest.approx(ref.p_value)
+    assert row.transcript_p_value == pytest.approx(ref.transcript_p_value)
+    assert row.p_value_adj > 0.05
+    # Now the second isoform reaches ten counts only with a one-sided donor.
+    data.layers["counts"][[0, 1, 4, 5], 30] = 1
+    assert "g0" not in set(_run(data, paired=True).gene_symbol)
+
+
+def test_non_estimable_subset_does_not_prevent_other_gene_fits(data):
+    pytest.importorskip("edgepython")
+    _replace_gene(
+        data, [[20, 20], [20, 20], [500, 0], [0, 0], [20, 20], [20, 20], [0, 0], [0, 500]]
+    )
+    data.obs["batch"] = list("abbbbaab") * 2
+    with pytest.warns(UserWarning, match="design cannot be estimated"):
+        results = _run(data, paired=True, covariates=["batch"])
+    assert "g0" not in set(results.gene_symbol) and len(results) == 29
+    assert results.attrs["skipped_design"] == [("A", "B", 1)]

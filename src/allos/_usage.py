@@ -101,7 +101,10 @@ class Usage:
             counts, totals, psi = self.pooled, self.gene_counts, self.psi.T
         else:
             groups, samples, names, counts, totals = self._by_replicate(adata, replicate)
-            labels = {groupby: pd.Index(self.groups).take(groups), replicate: names.take(samples)}
+            labels = {
+                groupby: pd.Index(self.groups).take(groups),
+                replicate: pd.Index(names.to_numpy()).take(samples),
+            }
             psi = _ratio(counts, totals)
         n = len(self.ids)
         return pd.DataFrame(
@@ -156,10 +159,26 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
     groups, codes = _groups(adata, groupby, groups)
     mask = gene_mask(adata, gene)
     ids = adata.var_names[mask]
+    counts = count_layer(adata, layer, mask)
+    # Coordinate plots also show unlabelled rows outside the ranking groups.
+    totals = row_totals(counts)
     panels = adata.varm.get("allos_measured")
     if panels is not None:
         label = adata.uns["allos"]["concat_label"]
         samples = adata.obs[label].iloc[codes >= 0].unique()
+        # A union may contain IDs assayed only outside the selected groups.
+        # Older pseudobulks lack union flags, so preserve the warning there.
+        union = adata.varm.get("allos_measured_any")
+        if union is None and "pseudobulk" not in adata.uns["allos"]:
+            union = panels
+        if union is not None and len(samples):
+            present = union.loc[ids, samples].any(axis=1).to_numpy()
+            if not present.any():
+                raise ValueError(f"No measured transcripts for {gene} in the selected groups.")
+            if not present.all():
+                if counts[codes >= 0][:, ~present].sum():
+                    raise ValueError("Counts found for an unmeasured transcript.")
+                ids, counts = ids[present], counts[:, present]
         if not panels.loc[ids, samples].to_numpy().all():
             warn(
                 f"Some {gene} transcripts are absent from an input panel. "
@@ -167,8 +186,6 @@ def usage(adata, gene, groupby, *, top_n=2, transcripts=None, groups=None, layer
                 "before interpreting usage.",
                 stacklevel=2,
             )
-    counts = count_layer(adata, layer, mask)
-    totals = row_totals(counts)
     if groupby is None:
         pooled, gene_counts = counts, totals
     else:

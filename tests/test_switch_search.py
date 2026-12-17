@@ -48,8 +48,8 @@ def test_residual_counts_and_full_gene_effects_match_usage():
     pd.testing.assert_frame_equal(summary, _screen(data, layer="dense"))
 
 
-def test_threshold_inclusive_in_either_group_and_no_switch_on_a_tie():
-    data = _data([[30, 30, 59, 29], [29, 1, 35, 29]], ["A", "B"], ["A", "A", "B", "B"])
+def test_threshold_inclusive_across_groups_and_no_switch_on_a_tie():
+    data = _data([[15, 15, 59, 14], [29, 15, 35, 15]], ["A", "B"], ["A", "A", "B", "B"])
     result = _screen(data)
     assert result.gene_symbol.tolist() == ["A"]
     assert pd.isna(result.dominant_transcript_1.iloc[0])
@@ -136,6 +136,7 @@ def test_only_transcript_counts(feature):
         {"groups": ["A", "A"]},
         {"groups": ["B", "Z"]},
         {"min_counts": -1},
+        {"min_gene_counts": 3},
         {"n_sim": 0},
         {"seed": -1},
         {"replicate": "donor"},
@@ -145,3 +146,56 @@ def test_invalid_options(kwargs):
     data = _data([[80, 20], [20, 80]], ["A", "B"], ["G"] * 2)
     with pytest.raises(ValueError):
         _screen(data, **kwargs)
+
+
+def test_pooled_null_filter_does_not_select_observed_differences():
+    # Identical usage probabilities. Requiring 30 in either group for both
+    # isoforms selected 157 genes, each forced to have a >=20 pp change.
+    n = 10_000
+    first = np.random.default_rng(42).binomial(50, 0.5, (2, n))
+    counts = np.stack([first, 50 - first], axis=-1).reshape(2, -1)
+    data = _data(counts, ["A", "B"], np.repeat([f"g{i}" for i in range(n)], 2))
+    result = _screen(data)
+    assert len(result) == n
+    assert (result.p_value_adj > 0.05).all()
+
+
+def test_unequal_depth_uses_conditional_tails():
+    # The smallest expectation is 8, yet Pearson overstates the evidence.
+    table = [[20, 80], [68, 932]]
+    row = _screen(_data(table, ["A", "B"], ["G"] * 2)).iloc[0]
+    assert row.test == "fisher"
+    assert row.p_value == pytest.approx(stats.fisher_exact(table).pvalue)
+    wider = _data([[20, 20, 60], [68, 200, 732]], ["A", "B"], ["G"] * 3)
+    assert _screen(wider).iloc[0].test == "fisher_mc"
+
+
+def test_seed_stable_across_unrelated_genes_and_transcript_permutations():
+    data = _data([[28, 42, 3, 0], [41, 29, 1, 0]], ["A", "B"], ["G"] * 3 + ["unused"])
+    first = _screen(data)
+    assert first.test.tolist() == ["fisher_mc"]
+    for ix in [[3, 0, 1, 2], [2, 1, 0], [3, 1, 2, 0]]:
+        pd.testing.assert_frame_equal(first, _screen(data[:, ix].copy()))
+
+
+def test_ignore_only_transcripts_absent_from_every_contributing_library(tmp_path):
+    import anndata as ad
+
+    first = _data([[90, 10], [10, 90]], ["A", "B"], ["G", "G"])
+    second = _data([[20, 40, 40], [10, 20, 70]], ["A", "B"], ["G"] * 3)
+    with pytest.warns(UserWarning, match="panels differ"):
+        combined = al.concat({"one": first, "two": second})
+    expected = _screen(first, level="transcript")
+    single = combined[combined.obs["sample"].eq("one")].copy()
+    pd.testing.assert_frame_equal(expected, _screen(single, level="transcript"))
+    for data in [single, combined]:
+        bulk = al.get.pseudobulk(data, "group")
+        path = tmp_path / "panel.h5ad"
+        bulk.write_h5ad(path)
+        repooled = al.get.pseudobulk(ad.read_h5ad(path), "group")
+        if data is single:
+            pd.testing.assert_frame_equal(expected, _screen(repooled, level="transcript"))
+        else:
+            # Partial in both A and B. Intersection alone would hide this feature.
+            with pytest.warns(UserWarning, match="unmeasured"):
+                assert _screen(repooled).empty

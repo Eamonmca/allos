@@ -164,3 +164,12 @@ def test_saving_does_not_reverse_contrast_or_misalign_colours(cells, tmp_path):
         result = al.tl.switch_search(saved, key, method="pooled", level="transcript")
         assert result.group_1.eq("Hip").all() and result.group_2.eq("Ctx").all()
         assert result.set_index("transcript_id").at["t1.2", "delta_psi"] < 0
+
+
+def test_pooling_drops_cell_qc_and_preserves_feature_annotations(cells):
+    cells.var["allos_custom"] = ["a", "b", "c"]
+    al.pp.calculate_qc_metrics(cells, inplace=True)
+    bulk = al.get.pseudobulk(cells, "region", groups=["Hip"])
+    assert bulk.var.columns.tolist() == ["gene_symbol", "allos_custom"]
+    assert "allos_total_counts" in cells.var
+    assert bulk.obs.psbulk_counts.tolist() == [273]

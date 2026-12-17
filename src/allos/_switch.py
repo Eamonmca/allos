@@ -1,5 +1,7 @@
 """Tests on pooled counts and full-gene effects shared by both SwitchSearch methods."""
 
+from hashlib import blake2b
+
 import numpy as np
 import pandas as pd
 from scipy.special import gammaln
@@ -25,8 +27,8 @@ def _fisher_mc(table, n_sim, rng):
     return (extreme + 1) / (n_sim + 1)
 
 
-def pooled(a, b, codes, keep, eligible, n_sim, seed):
-    """Vectorised Pearson tests, with a conditional test for sparse tables."""
+def pooled(a, b, codes, keep, eligible, n_sim, seed, ids, pair):
+    """Vectorised Pearson tests, with conditional tests for sparse or unbalanced tables."""
     selected = np.flatnonzero(eligible)
     # At most one extra column per gene. It never counts towards eligibility.
     x, y, g = a[keep], b[keep], codes[keep]
@@ -44,22 +46,33 @@ def pooled(a, b, codes, keep, eligible, n_sim, seed):
     p = chi2.sf(stat[selected], sizes[selected] - 1)
     tests = np.full(len(p), "chi2", dtype=object)
     low = np.zeros(len(eligible), dtype=bool)
-    low[g[np.minimum(ex, ey) < 5]] = True
+    # Strong depth imbalance can distort the far Pearson tail even above
+    # five expected counts. Routing depends only on row and column margins.
+    low[g[(np.minimum(ex, ey) < 5) | (np.maximum(ex, ey) > 2 * np.minimum(ex, ey))]] = True
     if low.any():
-        order = np.argsort(g, kind="stable")
+        # Label the residual separately from the retained transcript IDs.
+        labels = np.concatenate((ids[keep].to_numpy(dtype=str), np.full(len(other), "")))
+        order = np.lexsort((labels, g))
         ends = np.r_[0, sizes.cumsum()]
+        exact = {}
         for pos in np.flatnonzero(low[selected]):
             k = selected[pos]
             ix = order[ends[k] : ends[k + 1]]
             table = np.stack((x[ix], y[ix]))
+            if tuple(table[0]) > tuple(table[1]):
+                table = table[::-1]
             if len(ix) == 2:
-                p[pos] = fisher_exact(table).pvalue
+                key = tuple(table.ravel())
+                if key not in exact:
+                    exact[key] = fisher_exact(table).pvalue
+                p[pos] = exact[key]
                 tests[pos] = "fisher"
             else:
-                # The same simulated p-value in either contrast direction.
-                if tuple(table[0]) > tuple(table[1]):
-                    table = table[::-1]
-                p[pos] = _fisher_mc(table, n_sim, np.random.default_rng([seed, int(k)]))
+                # Seed by stable labels, independent of unrelated genes or column order.
+                key = (sorted(map(str, pair)), labels[ix].tolist())
+                digest = blake2b(repr(key).encode(), digest_size=16).digest()
+                rng = np.random.default_rng([seed, int.from_bytes(digest, "little")])
+                p[pos] = _fisher_mc(table, n_sim, rng)
                 tests[pos] = "fisher_mc"
     return tests, p
 
@@ -89,36 +102,45 @@ def _dominant(counts, codes, n, ids, keep):
     return names, supported
 
 
-def effects(rows, ids, codes, keep, a, b, totals, detail):
-    """Use every measured transcript even if the test combined or omitted minor ones."""
+def effects(rows, ids, codes, keep, a, b, totals, detail, active, means=None):
+    """Describe the same transcripts with count weighting and optional equal weighting."""
     n = len(totals)
-    active = np.zeros(n, dtype=bool)
-    active[rows.index] = True
-    mask = active[codes]
-    ids, codes, keep = ids[mask], codes[mask], keep[mask]
-    a, b = a[mask], b[mask]
-    delta = np.zeros(len(ids))
-    supported = np.ones(n, dtype=bool)
+    ids, codes, keep = ids[active], codes[active], keep[active]
     tx = pd.DataFrame(index=codes) if detail else None
     if detail:
         tx["transcript_id"] = ids.to_numpy()
         tx["tested"] = keep
-    for side, counts in enumerate((a, b), 1):
-        den = totals[:, side - 1]
-        psi = _ratio(counts, den[codes])
-        delta += psi if side == 1 else -psi
-        names, valid = _dominant(counts, codes, n, ids, keep)
-        supported &= valid
-        rows[f"gene_count_{side}"] = den[rows.index]
-        rows[f"dominant_transcript_{side}"] = names[rows.index]
+
+    def describe(prefix, values):
+        delta = np.zeros(len(ids))
+        supported = np.ones(n, dtype=bool)
+        for side, value in enumerate(values, 1):
+            if prefix:
+                psi = value[active]
+                # Roundoff in an average should not create a unique leader.
+                ranking = np.round(psi, 14)
+            else:
+                ranking = value[active]
+                den = totals[:, side - 1]
+                psi = _ratio(ranking, den[codes])
+                rows[f"gene_count_{side}"] = den[rows.index]
+                if detail:
+                    tx[f"count_{side}"] = ranking
+            delta += psi if side == 1 else -psi
+            names, valid = _dominant(ranking, codes, n, ids, keep)
+            supported &= valid
+            rows[f"{prefix}dominant_transcript_{side}"] = names[rows.index]
+            if detail:
+                tx[f"{prefix}psi_{side}"] = psi
+        rows[f"{prefix}dominance_switch"] = supported[rows.index] & rows[
+            f"{prefix}dominant_transcript_1"
+        ].ne(rows[f"{prefix}dominant_transcript_2"])
+        magnitude = np.maximum(_top_two(delta, codes, n), _top_two(-delta, codes, n))
+        rows[f"{prefix}delta_pi"] = np.minimum(magnitude[rows.index], 1.0)
         if detail:
-            tx[f"count_{side}"] = counts
-            tx[f"psi_{side}"] = psi
-    rows["dominance_switch"] = supported[rows.index] & rows.dominant_transcript_1.ne(
-        rows.dominant_transcript_2
-    )
-    magnitude = np.maximum(_top_two(delta, codes, n), _top_two(-delta, codes, n))
-    rows["delta_pi"] = np.minimum(magnitude[rows.index], 1.0)
-    if detail:
-        tx["delta_psi"] = delta
+            tx[f"{prefix}delta_psi"] = delta
+
+    describe("", (a, b))
+    if means is not None:
+        describe("replicate_", means)
     return tx

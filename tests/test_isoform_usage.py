@@ -101,3 +101,31 @@ def test_group_names_cannot_overwrite_table_columns(brain):
         al.get.isoform_usage(brain, "Clta", "psi")
     with pytest.raises(ValueError, match="distinct"):
         al.get.isoform_usage(brain, "Clta", "region", replicate="region")
+
+
+@pytest.mark.filterwarnings("error:Some .* transcripts are absent")
+def test_usage_and_switch_search_share_the_selected_panel():
+    cells = al.datasets.mouse_e18("umap")
+    cells.obs["group"] = np.where(
+        cells.obs["sample"].eq("s190"), np.where(np.arange(cells.n_obs) % 2, "A", "B"), "C"
+    )
+    options = dict(groupby="group", groups=["A", "B"])
+    for data in (cells, al.get.pseudobulk(cells, "group")):
+        detail = al.tl.switch_search(data, method="pooled", level="transcript", **options)
+        for gene, n in [("Pkm", 2), ("Myl6", 7)]:
+            usage = al.get.isoform_usage(data, gene, **options)
+            tx = detail[detail.gene_symbol.eq(gene)].set_index("transcript_id")
+            assert len(tx) == n
+            observed = usage.pivot(index="transcript_id", columns="group", values="psi")
+            assert set(observed.index) == set(tx.index)
+            np.testing.assert_allclose(observed.loc[tx.index], tx[["psi_1", "psi_2"]])
+
+
+def test_no_measured_gene_and_mixed_panels_are_distinct(brain):
+    with pytest.warns(UserWarning, match="panels differ"):
+        joined = al.concat({"missing": brain[:, :3], "full": brain}, label="library")
+    with pytest.raises(ValueError, match="No measured transcripts"):
+        al.get.isoform_usage(joined, "Pkm", "library", groups=["missing"])
+    pooled = al.get.pseudobulk(joined, "region")
+    with pytest.warns(UserWarning, match="Padded zeros"):
+        al.get.isoform_usage(pooled, "Pkm", "region")

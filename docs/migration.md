@@ -369,35 +369,51 @@ The QC columns count original cells or spots and total feature counts. This foll
 
 Heatmaps, stacked bars and replicate plots use the same sums. Dot sizes, violins and mean per-cell CP10k require the original cells or spots. For one gene the plots sum only its columns. For repeated plots across genes the saved matrix avoids revisiting the cells.
 
+For a low-memory workflow, pool each original library with the same grouping keys and source layer, then join the profiles with `al.concat`. Original cell counts survive the join. Allos recalculates `psbulk_counts` on the retained transcripts and rejects mixtures of cells and pooled rows. Pooling drops derived Allos count QC from `.var` because those values can describe a different set of cells. H5AD retains group and condition order. Give `groups` explicitly when direction matters.
+
 ### Choose the experimental unit
 
 ```python
 screen = al.tl.switch_search(pb, groupby="cell_type", method="pooled")
-tests = al.tl.switch_search(
-    pb, groupby="cell_type", method="pseudobulk", replicate="donor", paired=True
+tx = al.tl.switch_search(
+    pb, groupby="cell_type", method="pseudobulk", replicate="donor",
+    paired=True, level="transcript"
 )
-hits = tests.query("p_value_adj <= 0.05 and delta_pi >= 0.10")
+print(tx[["gene_symbol", "transcript_id", "group_1", "group_2", "n_pairs",
+          "delta_psi", "replicate_delta_psi", "p_value_adj"]].head())
 ```
 
-Both methods accept the original transcript AnnData or the saved counts. A gene, exon or junction matrix cannot substitute for transcript counts. In each contrast Allos skips a gene if a contributing library did not measure every retained transcript, either side lacks gene counts or fewer than two transcripts pass the support rule.
+Both methods accept the original transcript AnnData or saved counts. Use raw transcript counts. Gene totals, exon counts and junction counts cannot substitute for them. A gene needs counts on both sides and at least two individually supported transcripts. Allos ignores IDs unmeasured by every contributing library and skips a gene if any of its IDs are measured in only some contributing libraries. This distinction survives pooling through the intersection and union flags in `.varm["allos_measured"]` and `.varm["allos_measured_any"]`. Older pooled files that only record an intersection receive the conservative check.
 
-| Method | Support and statistical test |
-| --- | --- |
-| `pooled` | Exploratory comparison of summed counts. A transcript needs `min_counts=30` in at least one group. Combine the rest into one residual column when nonzero. Use Pearson χ² when all expectations are at least five. Otherwise use two-sided Fisher for two columns or fixed-margin Monte Carlo for wider tables (`n_sim=2000`, `seed=0`). The minimum simulated p-value is 1 / (n_sim + 1). Increase the draws when finer resolution is needed. |
-| `pseudobulk` | Donor-level [edgePython](https://doi.org/10.64898/2026.02.16.706223) quasi-likelihood `diff_splice`. Requires the `switch` extra and a biological replicate column. Each fitted transcript needs `min_counts=10` in total across retained samples and at least 1% of the combined gene count. |
+**Pooled screen.** Each transcript needs `min_counts=30` across both groups **combined**. This changes the earlier rule that required 30 on either side, which could select for large differences at low depth. The test combines the remaining counts into one residual column when nonzero. Allos uses Pearson χ² unless any expected count is below five or the larger gene total exceeds twice the smaller. In those cases it uses two-sided Fisher for two columns or fixed-margin Monte Carlo for wider tables. The twofold guard is a heuristic for imbalanced depth. This exploratory screen cannot estimate donor variation.
 
-For the donor model, exclude empty samples and those below `min_cells=10` using original observation counts even after saving. The default `paired=None` uses complete pairs when any IDs overlap and an independent design otherwise. Set `paired=True` to require complete pairs or `False` to require disjoint IDs. A contrast needs at least `min_replicates=2` per group after filtering and pairing. A skipped contrast raises a warning. A pooled screen cannot estimate donor variation, and the donor model never falls back to pooling. Pass `covariates` to the test to adjust for additional sample properties. Constant or confounded designs raise an error.
+The Monte Carlo stream depends on `seed` (default 0), group labels and stable transcript IDs. Reordering transcripts or reversing the contrast preserves the simulated p-value. With `n_sim=2000`, its minimum is 1/2001. Increase the draws for finer resolution before adjusting many tests.
+
+**Replicate model.** Install `allos[switch]` to fit [edgePython](https://doi.org/10.64898/2026.02.16.706223) quasi-likelihood `diff_splice`. Use a donor or another biological replicate identifier. Supply covariates to the test for model adjustment. Passing them only to the aggregation step retains their values.
+
+1. Drop empty profiles and profiles below `min_cells=10` original observations. By default, `paired=None` uses complete pairs if any donor IDs overlap and an independent design otherwise. Specify `paired=True` to require matching IDs or `False` for disjoint samples.
+2. Check coverage per gene. A profile needs `min_gene_counts=1` count across fitted transcripts by default. Raise this for a stricter per-profile requirement. Each fitted transcript needs `min_counts=10` across the covered profiles and at least 1% of their full gene total. Allos rechecks coverage after removing weak transcripts. Both groups need `min_replicates=2` covered samples. For paired designs these must be the same donors on both sides.
+3. Fit each gene on its covered profiles, using complete pairs for paired comparisons. Genes with the same set of profiles share one fit. Other eligible genes covered throughout that subset contribute to variance estimation. Many distinct patterns can make sparse datasets slower. A confounded full design raises an error. If a valid design becomes non-estimable on a subset, Allos warns and skips the affected genes.
 
 ### Read the result
 
-The default DataFrame has one row per tested gene and group pair. All pairs of observed labels are compared, in category or first-seen order. Pass `groups=["A", "B"]` for a single ordered contrast. The Benjamini–Hochberg correction covers all eligible gene contrasts in that call. Filter the returned rows afterwards to preserve the same correction. The example thresholds above are illustrative. A change in the leading transcript is a separate criterion.
+The default DataFrame has one row per tested gene and group pair. All pairs of observed labels are compared, in category or first-seen order. Pass `groups=["A", "B"]` for a single ordered contrast. The Benjamini–Hochberg correction covers all eligible gene contrasts in that call. Filter the returned rows afterwards to preserve the same correction.
 
-- `level="transcript"` includes all isoforms of each tested gene. The gene's `p_value` and `p_value_adj` repeat. Only the donor model supplies `transcript_p_value` and its separate adjustment across fitted transcripts. Unfitted transcripts have missing transcript p-values.
-- PSI uses **all** assigned counts for that gene in each group, summed over retained observations. `delta_psi` is the first group's PSI minus the second's. The effect remains count-weighted even with donor blocking.
-- `delta_pi` takes the larger of two sums, the two largest increases or the magnitudes of the two largest decreases. A single shift in one direction contributes on its own. `dominance_switch` requires different, unique leaders that passed the individual support threshold.
+Both PSI summaries use all measured transcripts in each gene denominator, including minor isoforms. Each difference is group 1 minus group 2. Multiply by 100 for percentage points.
+
+| Transcript columns | Meaning |
+| --- | --- |
+| `psi_1`, `psi_2`, `delta_psi` | Sum counts across retained profiles before dividing. Deep profiles have more weight. A donor with counts on only one side of this gene still contributes to that side. |
+| `replicate_psi_1`, `replicate_psi_2`, `replicate_delta_psi` | Available with the replicate model. Average profile PSI with equal weights over the gene's covered replicates. For paired designs, the difference equals the mean within-donor difference over jointly covered pairs. |
+
+These are descriptive effects. One model supplies the p-values. Covariates enter the fit and leave both descriptive summaries unchanged.
+
+- `level="transcript"` includes all measured isoforms of each tested gene. The gene's `p_value` and `p_value_adj` repeat. Only the donor model supplies `transcript_p_value` and its separate adjustment across fitted transcripts. Unfitted transcripts have missing transcript p-values.
+- `n_replicates_1/2` count retained profiles in the design. `n_covered_1/2` count covered profiles on each side for that gene. `n_pairs` counts jointly covered donors and is missing for independent groups. The result's `.attrs["skipped_coverage"]` and `.attrs["skipped_design"]` list (group 1, group 2, number skipped) for affected contrasts.
+- `delta_pi` takes the larger of the sum of the two largest increases and the sum of the two largest decreases in magnitude. A single shift in one direction contributes on its own. `dominance_switch` requires different, unique leaders that passed the individual support threshold. The donor model also returns `replicate_delta_pi`, `replicate_dominance_switch` and the corresponding leaders from equal-replicate PSI.
 - `gene_symbol` holds the readable name. Allos retains `gene_id` when available and exact versioned `transcript_id` values. No GTF is needed for either test.
 
-The [aggregation tests](../tests/test_pseudobulk.py), [pooled tests](../tests/test_switch_search.py) and [donor tests](../tests/test_switch_pseudobulk.py) cover reuse, denominators, panel membership and model alignment.
+The [aggregation](../tests/test_pseudobulk.py), [concatenation](../tests/test_concat_pseudobulk.py), [pooled](../tests/test_switch_search.py) and [donor](../tests/test_switch_pseudobulk.py) tests cover reuse, denominators, panel membership and model alignment.
 
 ## Later modules
 

@@ -186,7 +186,7 @@ screen = al.tl.switch_search(pb, groupby="cell_type", method="pooled")
 results = al.tl.switch_search(pb, groupby="cell_type", method="pseudobulk", replicate="donor")
 ```
 
-The pooled screen is exploratory. For biological replicates install `allos[switch]` to fit the [edgePython](https://doi.org/10.64898/2026.02.16.706223) model. Both methods return all tested gene contrasts. Set `level="transcript"` for individual counts and PSI changes. See the [tutorial](docs/tutorials/13_switch_search.ipynb) and [method notes](docs/migration.md#13-pseudobulk-and-switchsearch).
+The pooled screen is exploratory. For biological replicates install `allos[switch]` to fit the [edgePython](https://doi.org/10.64898/2026.02.16.706223) model. Both methods return all tested gene contrasts. With `level="transcript"`, the donor model returns both count-weighted `delta_psi` and equal-replicate `replicate_delta_psi`. Paired fits use the donors covered on both sides of each gene. Check `n_pairs` for support. See the [tutorial](docs/tutorials/13_switch_search.ipynb) and [method notes](docs/migration.md#13-pseudobulk-and-switchsearch).
 
 ## Plot isoforms
 
