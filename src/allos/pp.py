@@ -1,4 +1,4 @@
-"""Annotate transcript structures and calculate count diagnostics."""
+"""Transfer cell annotations, attach transcript structures and check counts."""
 
 from numbers import Integral, Real
 from pathlib import Path
@@ -9,6 +9,8 @@ import pandas as pd
 from anndata import AnnData
 
 from . import _genes, _qc
+from ._transfer import transfer_obs as transfer_obs
+from ._transfer import transfer_obsm as transfer_obsm
 from .transcript_data import COORDINATES, MODELS, SCHEMA, TranscriptData
 
 

@@ -291,13 +291,29 @@ reads = al.pl.read_structures(adata, "Myl6", **opts)
 
 **Display.** The ruler shows one-based genomic coordinates with compressed introns. Use `intron_scale=1` for genomic spacing and `padding` to change the 60 flanking bases on each side. Where arc labels would overlap, the better-supported junction takes priority. Each call returns a Matplotlib Figure by default. Use `show=False` for the axes or `show=True` to display the figure.
 
+## 11. Metadata transfer
+
+**Draft for review.** [Tutorial 11](tutorials/11_metadata_transfer.ipynb) transfers a sample annotation and a UMAP to the two E18 libraries. The [tests](../tests/test_transfer.py) cover shuffled rows, repeated barcodes and saved results.
+
+**Target first.** The legacy `transfer_obs(source, target)` cleared the target observation table. In `al.pp.transfer_obs(target, source, ...)`, name the fields to copy. The function updates the target in place and returns a Boolean array in target order. It leaves the source, count layers and feature annotations alone.
+
+```python
+keys = ["sample", "barcode"]
+matched = al.pp.transfer_obs(lr, sr, on=keys, columns=["cell_type", "donor"], obsm="X_umap")
+mapped = lr[matched].copy()
+```
+
+- **Matching.** Omit `on` for exact `obs_names`. Otherwise supply one shared observation column or a list of columns. Keys must be unique, complete and nonblank on both sides. Barcode suffixes are retained. The source can include extra cells.
+- **Missing cells.** A partial match warns and fills unmatched rows with missing values. Use the returned mask to distinguish unmatched cells from matched cells with missing labels. No shared cells raises an error.
+- **Embeddings.** Pass one or more exact `obsm` keys to copy every component. For coordinates alone, use `al.pp.transfer_obsm(lr, sr, key="X_umap", on=keys)`. Coordinates are copied from the original analysis. Neighbour graphs, colour palettes and images stay with the source.
+- **Existing fields.** Use `overwrite=True` to replace a requested field, including its unmatched rows. Matching keys, the concatenation label, Allos QC fields and count tables are protected. Copy a target view before editing it.
+
 ## Later modules
 
 The review order follows dependencies. These names are proposals.
 
 | Step | Current code | Design question |
 | --- | --- | --- |
-| 11. Multi-library metadata | `preprocessing` | How should cell matching and annotation transfer identify shared barcodes across libraries? |
 | 12. Switching | `switch_search`, `diu_events` | How should `tl` distinguish pooled screens from replicate-aware tests? |
 | 13. Junction tables | `junctions` | Which junction summaries should be returned or stored? |
 | 14. Protein annotations | `protein_data`, `protein_annotations` | How do we retain reference identity and evidence provenance? |

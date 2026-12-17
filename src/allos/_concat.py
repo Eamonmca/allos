@@ -11,11 +11,7 @@ from scipy import sparse
 
 from . import _genes, pp
 from ._concat_metadata import attach_metadata
-from .io._core import _names
-
-
-def _valid_key(key):
-    return isinstance(key, str) and key.strip() and "/" not in key and key != "_index"
+from .io._core import _names, _valid_key
 
 
 def concat(

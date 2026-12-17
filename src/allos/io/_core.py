@@ -49,6 +49,10 @@ def _check_counts(matrix) -> None:
             )
 
 
+def _valid_key(key):
+    return isinstance(key, str) and key.strip() and "/" not in key and key != "_index"
+
+
 def _names(index: pd.Index, axis: str) -> pd.Index:
     if isinstance(index, pd.MultiIndex):
         raise ValueError(f"{axis} must have a single index of identifiers.")

@@ -139,6 +139,19 @@ al.pl.qc_metrics(shared, "sample", metrics="total_counts", kind="violin",
 
 The example keeps the 27 shared transcript IDs. The default `al.concat(libraries)` keeps all 34 and records input membership in `varm["allos_measured"]`. [Review panel differences](docs/migration.md#8-concatenation) before interpreting usage. These thresholds apply only to this seven-gene demonstration.
 
+## Transfer cell labels and embeddings
+
+For paired libraries, copy selected fields from the short-read reference `sr` to the long-read target `lr`. Supply the target first.
+
+```python
+matched = al.pp.transfer_obs(
+    lr, sr, on=["sample", "barcode"], columns=["cell_type", "donor"], obsm="X_umap"
+)
+print(f"{matched.sum():,} of {lr.n_obs:,} cells matched")
+```
+
+This updates `lr` in place and keeps every row. Use `lr[matched]` for plots when some cells lack coordinates. Omit `on` if both objects have the same unique cell IDs. The [transfer tutorial](docs/tutorials/11_metadata_transfer.ipynb) demonstrates repeated barcodes and partial matches.
+
 ## Sum transcript counts by gene
 
 ```python
