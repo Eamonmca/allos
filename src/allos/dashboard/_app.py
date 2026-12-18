@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import warnings
 from html import escape
 from pathlib import Path
 
@@ -38,6 +39,45 @@ from allos.pl._style import ISOFORM_COLORS, OTHER
 ASSETS = Path(__file__).parent
 LOGO = (ASSETS / "allos.svg").read_text(encoding="utf-8")
 STYLE = (ASSETS / "style.css").read_text(encoding="utf-8")
+
+
+def _expression(a, opt, notes):
+    """Use the same cohort, complete transcript denominator and group order as PSI."""
+    args = (a, opt["gene"], opt["groupby"])
+    with warnings.catch_warnings(record=True) as captured:
+        if opt.get("depth_column"):
+            try:
+                table = al.get.gene_expression(*args, unit="cp10k", library_key=opt["depth_column"])
+            except ValueError as exc:
+                st.warning(f"Showing raw counts. {exc}")
+                opt.pop("depth_column")
+                opt.pop("gex", None)
+                opt.pop("expression_unit", None)
+        if not opt.get("depth_column"):
+            table = al.get.gene_expression(*args)
+    notes.extend(str(w.message) for w in captured if str(w.message) not in notes)
+    return table
+
+
+def _expression_strip(table, opt):
+    """Display numeric values alongside bars scaled to the current maximum."""
+    unit = "Mean CP10k" if opt.get("depth_column") else "Counts/" + opt["unit"][:-1].lower()
+    maximum = table["mean"].max()
+    labels, values, detection = [], [], []
+    for group, mean, detected, count, cells in table.itertuples(name=None):
+        labels.append(
+            f'<th scope="col" title="{count:,} counts in {cells:,} observations">{escape(str(group))}</th>'
+        )
+        value = f"{mean:.3g}" if pd.notna(mean) else "—"
+        width = 100 * mean / maximum if pd.notna(mean) and maximum > 0 else 0
+        values.append(f'<td><b>{value}</b><i style="width:{width:.3f}%"></i></td>')
+        detection.append(f"<td>{detected:.1%}</td>")
+    st.html(
+        '<div class="gex" tabindex="0"><table aria-label="Gene expression across selected groups">'
+        f'<thead><tr><th scope="col">GEX · {escape(opt["gene"])}</th>{"".join(labels)}</tr></thead>'
+        f'<tbody><tr><th scope="row">{unit}</th>{"".join(values)}</tr>'
+        f'<tr><th scope="row">Detected</th>{"".join(detection)}</tr></tbody></table></div>'
+    )
 
 
 def stats(a, gene, opt, usage, ids):
@@ -150,31 +190,20 @@ def options(a, ranked, opt, config, tag, n):
                 opt["taxon_id"] = st.number_input(
                     "NCBI taxon", 1, value=int(config.get("taxon_id", 9606))
                 )
-    if view in ("Heatmap", "Expression bars"):
-        numerics = [c for c in a.obs if pd.api.types.is_numeric_dtype(a.obs[c])]
-        if numerics and opt["source"] == LOCAL:
-            depth = choice(
-                "Full library size · optional",
-                [None, *numerics],
-                config.get("depth_column"),
-                format_func=lambda k: k or "Not supplied",
-                help="Choose total assigned transcript counts per observation across the complete library. Never use a gene-panel subtotal.",
+    if view == "Expression bars":
+        if opt.get("depth_column"):
+            opt["expression_unit"] = choice(
+                "Expression unit",
+                ["Counts", "CPM", "log2(CPM + 1)"],
+                config.get("expression_unit"),
             )
-            opt["depth_column"] = depth
-        if view == "Expression bars":
-            if opt.get("depth_column"):
-                opt["expression_unit"] = choice(
-                    "Expression unit",
-                    ["Counts", "CPM", "log2(CPM + 1)"],
-                    config.get("expression_unit"),
-                )
-            if opt.get("replicate"):
-                opt["donor_points"] = st.toggle(
-                    "Average replicate estimates",
-                    value=config.get("donor_points", False),
-                )
-        elif opt.get("depth_column"):
-            opt["gex"] = st.toggle("Gene expression band · CP10k", value=config.get("gex", False))
+        if opt.get("replicate"):
+            opt["donor_points"] = st.toggle(
+                "Average replicate estimates",
+                value=config.get("donor_points", False),
+            )
+    elif view == "Heatmap" and opt.get("depth_column"):
+        opt["gex"] = st.toggle("Gene expression band · CP10k", value=config.get("gex", True))
     if "allos_transcripts" in a.varm and view in [
         *GROUPED,
         "Single-cell PSI",
@@ -210,9 +239,9 @@ def options(a, ranked, opt, config, tag, n):
 
 
 @st.fragment
-def data_panel(a, gene, opt, ids, usage):
+def data_panel(a, gene, opt, ids, usage, expression):
     group = opt["groupby"]
-    views = ["Usage"]
+    views = ["Usage", "GEX"]
     if opt.get("replicate"):
         views += ["Replicates"]
     if "allos_transcripts" in a.varm:
@@ -228,7 +257,18 @@ def data_panel(a, gene, opt, ids, usage):
     )
     try:
         table = usage
-        if tab == "Replicates":
+        if tab == "GEX":
+            table = (
+                expression.rename_axis("group")
+                .reset_index()
+                .rename(
+                    columns={
+                        "mean": "mean_cp10k" if opt.get("depth_column") else "mean_counts",
+                        "cells": opt["unit"].lower(),
+                    }
+                )
+            )
+        elif tab == "Replicates":
             table = al.get.isoform_usage(a, gene, group, replicate=opt["replicate"])
         elif tab == "Events":
             if len(ids) < 2:
@@ -515,23 +555,34 @@ def main():
             format_func=lambda value: display if value == "Single-cell PSI" else value,
         )
     tag = token(key, gene, sorted(ranked))
+    fixed = view == "Group map" or (view == "Read evidence" and state["source"] != LOCAL)
     top = num_box.selectbox(
         "Top transcripts",
         list(range(1, min(24, len(ranked)) + 1)),
         index=min(max(int(config.get("top_n", 2)), 1), 24, len(ranked)) - 1,
         key="top_" + tag,
-        disabled=view == "Group map"
-        or (view == "Read evidence" and state["source"] != LOCAL)
-        or bool(st.session_state.get("ids_" + tag)),
+        disabled=fixed or bool(st.session_state.get("ids_" + tag)),
         help="Ranked by mean PSI over covered groups. Choose exact IDs in Options.",
     )
     state.update(gene=gene, view=view, top_n=top)
-    if view == "Group map" or (view == "Read evidence" and state["source"] != LOCAL):
-        ids = ranked[:top]
-        state["transcripts"] = []
-    else:
+    numerics = (
+        [c for c in a.obs if a.obs[c].dtype.kind in "iuf"] if state["source"] == LOCAL else []
+    )
+    ids = ranked[:top]
+    state["transcripts"] = []
+    if not fixed or numerics:
         with settings.popover("Options", icon=":material/tune:", width="stretch"):
-            ids = options(a, ranked, state, config, tag, top)
+            if numerics:
+                state["depth_column"] = choice(
+                    "Full library size · optional",
+                    [None, *numerics],
+                    config.get("depth_column"),
+                    format_func=lambda k: k or "Not supplied",
+                    key=f"depth_{key}",
+                    help="Select original full-library count totals for mean CP10k. Leave blank for raw counts per observation.",
+                )
+            if not fixed:
+                ids = options(a, ranked, state, config, tag, top)
     if state["transcripts"]:
         with st.container(horizontal=True, vertical_alignment="center"):
             st.caption("Pinned transcripts · " + " · ".join(ids))
@@ -543,6 +594,8 @@ def main():
             )
     if view not in ("Group map", "Read evidence"):
         stats(a, gene, state, usage, ids)
+    expression = _expression(a, state, notes)
+    _expression_strip(expression, state)
     with st.sidebar:
         st.html('<hr style="border:0;border-top:1px solid #dce6eb;margin:7px 0">')
         if config.get("_temporary") and state.get("data") == config.get("data"):
@@ -570,7 +623,7 @@ def main():
         st.warning(note)
     if view == "Read evidence":
         st.caption("Tables below show transcript assignments for the selected dataset and cohort.")
-    data_panel(a, gene, state, ids, usage)
+    data_panel(a, gene, state, ids, usage, expression)
 
 
 if __name__ == "__main__":

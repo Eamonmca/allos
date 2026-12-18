@@ -63,9 +63,10 @@ Under **Additional filters**, choose one or more metadata columns and labels. La
 
 ### Read the numbers
 
+- **GEX** shows mean gene expression for each selected group. Bars are scaled to the largest mean in the current selection. **Detected** is the percentage of observations with at least one count for the gene. Both include hidden transcripts. Choose **GEX** below the plot to download the group totals, means and detection fractions as CSV.
+- The default is raw counts per cell, spot or sample. Select **Options → Full library size** to use an original full-library count column for CP10k. Allos normalises each observation before averaging. Empty libraries contribute to detection and raw averages, but have no CP10k value. Providing library totals also enables the heatmap expression band and CPM bars.
 - Pooled PSI is the transcript count divided by all assigned counts for that gene in a group. Hiding transcripts leaves the denominator intact. Zero coverage gives missing PSI. The small colour strip in the summary shows the pooled count share of each selected transcript across the cohort, with other transcripts in grey.
 - **Usage** and **Replicates** display percentages. Their CSV exports use fractions from 0 to 1 and include transcripts outside the displayed selection.
-- For a CP10k expression band or CPM bars, provide an `.obs` column of original whole-library transcript totals. A subtotal from the selected gene or a targeted gene panel is unsuitable.
 - **Junctions** and **Exons** project transcript assignments onto annotated features. For observed support, use **Read evidence** with a matching indexed BAM and barcode mapping. BigWig tracks show precomputed depth. The bundled *Myl6* read example uses its own E18 BAM and cell labels, independently of the selected atlas filters.
 
 ## Take the analysis into Python
@@ -92,6 +93,7 @@ gene = al.dashboard.read_gene(
     "transcripts.h5ad", "Myl6", layer="counts", gene_column="gene_name",
     gtf="models.gtf.gz",
 )
+expression = al.get.gene_expression(gene, "Myl6", "cell_type")
 usage = al.get.isoform_usage(gene, "Myl6", "cell_type")
 fig = al.pl.isoform_heatmap(gene, "Myl6", "cell_type", top_n=2)
 ```

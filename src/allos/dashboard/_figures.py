@@ -206,6 +206,9 @@ def python_code(call, opt):
                     f"al.pp.annotate_proteins(adata, al.ProteinAnnotations.example({gene!r}), taxon_id=10090)"
                 )
         lines += ["", f"usage = al.get.isoform_usage(adata, {gene!r}, {group!r})"]
+        depth = opt.get("depth_column")
+        extra = f", unit='cp10k', library_key={depth!r}" if depth else ""
+        lines.append(f"expression = al.get.gene_expression(adata, {gene!r}, {group!r}{extra})")
     arguments = ["adata", *(repr(_literal(i)) for i in args)]
     if demo_reads:
         arguments += ["bam=bam", "transcript_data=models"]

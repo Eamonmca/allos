@@ -99,6 +99,59 @@ def isoform_usage(
     return result.table(adata, groupby, replicate)
 
 
+def gene_expression(
+    adata: AnnData,
+    gene: str,
+    groupby: str,
+    *,
+    groups=None,
+    layer: str = "counts",
+    unit: str = "counts",
+    library_key: str | None = None,
+) -> pd.DataFrame:
+    """Summarise expression of one gene across the same groups as isoform_usage.
+
+    All measured transcripts of the gene contribute to each observation's total.
+    Group labels follow the observed category order or first appearance. Supply
+    groups for an ordered subset. Missing group labels are excluded.
+
+    Use unit="counts" to average raw gene counts over all observations in a group,
+    including zeros. With unit="cp10k", each observation is scaled to 10,000
+    assigned counts before averaging over nonempty libraries. Use a full count
+    layer or pass the name of an obs column of full-library totals as
+    library_key when working with a subset of transcripts.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Indexed by group. The mean column uses the chosen unit. The detected
+        fraction includes every observation with positive gene counts in its
+        numerator. The count column sums raw gene counts. The cells column
+        gives the number of observations, including empty libraries. For spatial
+        or bulk data, observations are spots or samples.
+    """
+    if not isinstance(groupby, str) or groupby not in adata.obs:
+        raise ValueError("groupby must name an obs column.")
+    if not isinstance(unit, str) or unit.lower() not in ("counts", "cp10k"):
+        raise ValueError("unit must be 'counts' or 'cp10k'.")
+    if library_key is not None and unit.lower() != "cp10k":
+        raise ValueError("library_key requires unit='cp10k'.")
+    data = _usage(adata, gene, groupby, groups=groups, layer=layer, top_n=None)
+    valid = data.codes >= 0
+    cells = np.bincount(data.codes[valid])
+    detected = np.bincount(data.codes[valid & (data.totals > 0)], minlength=len(cells))
+    mean = (
+        data.cp10k(adata.layers[layer], obs=adata.obs, library_key=library_key)
+        if unit.lower() == "cp10k"
+        else data.gene_counts / cells
+    )
+    index = pd.Index(data.groups, name=groupby, dtype=adata.obs[groupby].dtype)
+    return pd.DataFrame(
+        dict(mean=mean, detected=detected / cells, count=data.gene_counts, cells=cells),
+        index=index,
+    )
+
+
 def gene_counts(
     adata: AnnData, *, layer: str = "counts", include_unassigned: bool = False
 ) -> AnnData:

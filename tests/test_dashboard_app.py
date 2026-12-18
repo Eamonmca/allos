@@ -37,6 +37,10 @@ def _replay(app):
     assert "<svg" in Path("allos.svg").read_text(encoding="utf-8")
     shown = next(table.value for table in app.dataframe if "psi" in table.value)
     usage = namespace["usage"]
+    expression = namespace["expression"]
+    totals = usage.drop_duplicates("cell_type").set_index("cell_type").gene_count
+    assert expression.index.tolist() == totals.index.tolist()
+    np.testing.assert_array_equal(expression["count"], totals)
     expected = usage.drop(columns="gene_symbol").assign(psi=100 * usage.psi)
     keys = ["cell_type", "transcript_id"]
     pd.testing.assert_frame_equal(
@@ -92,3 +96,31 @@ def test_legacy_counts_without_coordinates_or_models(monkeypatch, tmp_path):
     assert pd.isna(selected.loc["B", "psi"])
     svg = Path("allos.svg").read_text(encoding="utf-8")
     assert "tx1" in svg and "tx2" not in svg and "tx3" not in svg
+
+
+def test_gex_normalisation_survives_view_changes(monkeypatch, tmp_path):
+    path = tmp_path / "panel.h5ad"
+    ad.AnnData(
+        np.array([[2, 1], [1, 0], [0, 0]]),
+        obs=pd.DataFrame({"cell_type": ["A", "A", "B"], "library": [10, 2, 0]}, index=list("xyz")),
+        var=pd.DataFrame({"gene_id": ["Clta", "Clta"]}, index=["tx1", "tx2"]),
+    ).write_h5ad(path)
+    app = _start(
+        monkeypatch,
+        tmp_path,
+        source="h5ad",
+        data=str(path),
+        layer="X",
+        gene_column="gene_id",
+        groupby="cell_type",
+        gene="Clta",
+        depth_column="library",
+    )
+    assert "add_gex_band='library'" in app.code[0].value
+    _widget(app.selectbox, "View").select("Dot plot").run()
+    assert not app.error and not app.exception
+    ns = {}
+    exec(app.code[0].value, ns)
+    plt.close(ns["fig"])
+    np.testing.assert_allclose(ns["expression"]["mean"], [4000, np.nan])
+    np.testing.assert_allclose(ns["expression"]["detected"], [1, 0])

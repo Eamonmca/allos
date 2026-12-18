@@ -112,3 +112,12 @@
 .sideinfo {overflow-wrap:anywhere}
 .st-key-file_form {max-width:780px}
 [data-testid="stDialog"] [data-testid="stCaptionContainer"] p {color:#405c70; opacity:1}
+.gex {overflow-x: auto; scrollbar-width: thin; color: var(--ink)}
+.gex table {width: 100%; font: 14px/1.3 Arial, sans-serif; font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0}
+.gex th, .gex td {min-width: 90px; padding: 3px 7px; text-align: center; border: 0; white-space: nowrap}
+.gex th {font-size: 13px; font-weight: 600; color: var(--muted)}
+.gex th:first-child {position: sticky; left: 0; min-width: 110px; background: white; text-align: left; z-index: 1}
+.gex th:first-child, .gex td b {color: var(--teal)}
+.gex tbody tr:first-child td {background: #eff8f7; position: relative; padding-bottom: 5px}
+.gex td i {position: absolute; bottom: 0; left: 0; height: 3px; background: #198782}
+.gex td {border-left: 2px solid white; color: var(--muted)}
