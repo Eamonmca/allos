@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
+    from ._explorer import isoform_cell_heatmap, isoform_codetection, isoform_expression
     from ._overview import gene_body_coverage, qc_overview
     from ._profiles import coverage_tracks
     from ._proteins import proteins
@@ -31,6 +32,9 @@ if TYPE_CHECKING:
     from ._style import figure_style
 
 _PUBLIC = {
+    "isoform_cell_heatmap": ("_explorer", "isoform_cell_heatmap"),
+    "isoform_codetection": ("_explorer", "isoform_codetection"),
+    "isoform_expression": ("_explorer", "isoform_expression"),
     "proteins": ("_proteins", "proteins"),
     "qc_overview": ("_overview", "qc_overview"),
     "gene_body_coverage": ("_overview", "gene_body_coverage"),
@@ -55,8 +59,11 @@ __all__ = [
     "coverage",
     "read_structures",
     "isoform_embedding",
+    "isoform_codetection",
     "isoform_density",
     "isoform_heatmap",
+    "isoform_cell_heatmap",
+    "isoform_expression",
     "isoform_dotplot",
     "isoform_replicates",
     "isoform_stacked_bar",
@@ -108,9 +115,12 @@ def _plot(
         raise ValueError("Isoform plots require a groupby column.")
     if kind == "replicates" and options["replicate"] in (None, groupby):
         raise ValueError("replicate requires a distinct groupby column.")
-    if "pseudobulk" in adata.uns.get("allos", {}) and (
-        kind in ("dotplot", "violin") or options.get("add_gex_band")
+    band = options.pop("add_gex_band", False)
+    if not isinstance(band, (bool, str)) or (
+        isinstance(band, str) and (not band or band == groupby)
     ):
+        raise ValueError("Use add_gex_band=True, False or the name of a full-library count column.")
+    if "pseudobulk" in adata.uns.get("allos", {}) and (kind in ("dotplot", "violin") or band):
         raise ValueError("This plot requires individual cells or spots. Use the original AnnData.")
     render = _renderer()
     data = usage(
@@ -120,8 +130,10 @@ def _plot(
         options["donors"] = data.replicates(adata, options["replicate"])
     if kind == "dotplot":
         options["sizes"] = data.prevalence(options["psi_threshold"])
-    if options.pop("add_gex_band", False):
-        options["gex"] = data.cp10k(adata.layers[layer])
+    if band:
+        options["gex"] = data.cp10k(
+            adata.layers[layer], obs=adata.obs, library_key=band if isinstance(band, str) else None
+        )
     return render(kind, adata, data, gene, groupby, transcript_data, figsize, **options)
 
 
@@ -195,7 +207,9 @@ def isoform_heatmap(
     """Plot pooled transcript fractions (PSI) from raw counts. NA means no gene counts.
 
     Set add_gex_band=True with a full library to show mean per-observation
-    gene counts per 10,000. Leave it off for gene panels or filtered matrices.
+    gene counts per 10,000. For gene panels or filtered matrices, pass an obs
+    column name such as add_gex_band="library_counts" containing the original
+    full-library count totals. Empty libraries are excluded from the mean.
     """
     return _plot(
         "heatmap",

@@ -1,6 +1,8 @@
 include docs/tutorials/*.ipynb
 include tests/*.py
 prune legacy
+include docs/dashboard.md
+include src/allos/dashboard/*.css src/allos/dashboard/*.svg
 include docs/counts.md docs/migration.md docs/guide.md docs/gallery.md
 include docs/images/*.png docs/images/*.svg
 include scripts/prepare_cbs1.py scripts/prepare_wf.py scripts/prepare_e18.py

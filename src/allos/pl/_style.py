@@ -108,6 +108,9 @@ QC_STYLE = {
 
 def observation_unit(adata):
     """Distinguish array spots from individual cells with imaging coordinates."""
+    unit = adata.uns.get("allos", {}).get("observation_unit")
+    if unit in ("Cells", "Spots", "Samples"):
+        return unit
     if {"array_row", "array_col"} <= set(adata.obs):
         return "Spots"
     return "Observations" if "spatial" in adata.obsm else "Cells"

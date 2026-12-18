@@ -33,6 +33,7 @@ def plot_values(
     top_n=2,
     transcripts=None,
     groupby=None,
+    groups=None,
     layer="counts",
     min_gene_counts=1,
 ):
@@ -47,7 +48,9 @@ def plot_values(
         raise ValueError("min_gene_counts must be a positive integer.")
     if metric != "psi" and min_gene_counts != 1:
         raise ValueError("min_gene_counts requires metric='psi'.")
-    data = usage(adata, gene, groupby, top_n=top_n, transcripts=transcripts, layer=layer)
+    data = usage(
+        adata, gene, groupby, top_n=top_n, transcripts=transcripts, groups=groups, layer=layer
+    )
     if metric == "psi":
         values = _ratio(data.counts, data.totals)
         values[data.totals < min_gene_counts] = np.nan

@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from . import datasets, get, io, pl, pp, tl
+from . import dashboard, datasets, get, io, pl, pp, tl
 from ._concat import concat
 from .protein_annotations import ProteinAnnotations
 from .transcript_data import TranscriptData
@@ -12,6 +12,7 @@ __all__ = [
     "ProteinAnnotations",
     "TranscriptData",
     "concat",
+    "dashboard",
     "datasets",
     "get",
     "io",

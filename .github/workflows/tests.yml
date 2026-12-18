@@ -32,7 +32,7 @@ jobs:
       - name: Install the wheel with test and tutorial dependencies
         run: |
           wheel=$(echo dist/*.whl)
-          python -m pip install "${wheel}[test,tutorials,dev]"
+          python -m pip install "${wheel}[test,tutorials,dev,dashboard]"
           python -m pip check
       - name: Check Python style
         run: |

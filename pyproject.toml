@@ -29,10 +29,14 @@ dependencies = [
 fasta = []
 plot = []
 scanpy = ["scanpy>=1.10"]
+dashboard = ["streamlit>=1.56,<2", "scanpy>=1.10", "h5py>=3.10"]
 switch = ["edgepython>=0.5.1,<0.6"]
 test = ["pytest>=8", "ipython>=8", "nbformat>=5.10", "edgepython>=0.5.1,<0.6"]
 tutorials = ["ipykernel>=6", "scanpy>=1.10"]
 dev = ["build>=1.2", "ruff>=0.9"]
+
+[project.scripts]
+allos = "allos.dashboard:main"
 
 [project.urls]
 Repository = "https://github.com/Eamonmca/allos"
@@ -47,6 +51,8 @@ namespaces = false
 
 [tool.setuptools.package-data]
 allos = [
+    "dashboard/*.css",
+    "dashboard/*.svg",
     "resources/human/gemx.gtf",
     "resources/mouse/*.protein.json",
     "resources/mouse/supplement.gtf",

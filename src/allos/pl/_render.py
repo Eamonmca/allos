@@ -314,7 +314,14 @@ def render(
         )
         scale = ax.inset_axes([1, 0, (right - 0.14) / width, 1])
         scale.set_axis_off()
-        if kind in {"heatmap", "dotplot"}:
+        if callable(kind):
+            # Additional panels share the transcript axis, labels and group strip.
+            try:
+                kind(ax, scale, data, colors_by_group, **options)
+            except Exception:
+                plt.close(fig)
+                raise
+        elif kind in {"heatmap", "dotplot"}:
             _pooled(ax, scale, data, width, height, **options)
         else:
             scale.text(

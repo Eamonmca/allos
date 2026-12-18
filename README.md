@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="#get-started">Install</a> ·
+  <a href="docs/dashboard.md">Dashboard</a> ·
   <a href="#analysis-workflow">Workflow</a> ·
   <a href="docs/gallery.md">Plot gallery</a> ·
   <a href="docs/guide.md#tutorials">Notebooks</a> ·
@@ -22,6 +23,17 @@
 In one E18 mouse brain library, the upper *Pkm* transcript accounts for **98%** of assigned *Pkm* counts in radial glia and **14%** in mature glutamatergic neurons. The two transcripts use mutually exclusive exons. [Compare their proteins](#7-connect-exons-to-proteins).
 
 ## Get started
+
+### Explore in your browser
+
+Open the [local dashboard](docs/dashboard.md) with five bundled mouse datasets or your own transcript H5AD. Choose a gene, filter the cohort and select **Python** to reproduce the figure in a notebook.
+
+```bash
+python -m pip install "allos[dashboard] @ git+https://github.com/Eamonmca/allos.git@dashboard"
+allos dashboard
+```
+
+### Work in Python
 
 Install Allos with Scanpy and replicate-aware SwitchSearch using **Python 3.11–3.13**.
 

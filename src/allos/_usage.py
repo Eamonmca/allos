@@ -57,16 +57,40 @@ class Usage:
         remaining = self.gene_counts - self.pooled.sum(axis=1)
         return _ratio(remaining[:, None], self.gene_counts)[:, 0]
 
-    def library_size(self, matrix):
-        """Return the assigned count denominator for CP10k plots."""
-        if matrix.shape[1] == len(self.measured):
+    def library_size(self, matrix, *, obs=None, library_key=None):
+        """Validate full-library totals or derive them from an unfiltered count matrix."""
+        single_gene = matrix.shape[1] == len(self.measured)
+        if library_key is None and single_gene:
             raise ValueError("CP10k requires full-library counts.")
         _check_counts(matrix)
-        return row_totals(matrix)
+        assigned = row_totals(matrix)
+        if library_key is None:
+            return assigned
+        if not isinstance(library_key, str) or obs is None or library_key not in obs:
+            raise ValueError("Provide an obs column of full-library count totals.")
+        values = obs[library_key]
+        if values.dtype.kind not in "iuf":
+            raise ValueError("Library totals must be numeric counts.")
+        library = values.to_numpy(dtype=float, na_value=np.nan)
+        if (
+            not np.isfinite(library).all()
+            or np.any(library < 0)
+            or np.any(library != np.floor(library))
+            or np.any(library < assigned)
+        ):
+            raise ValueError(
+                "Library totals must be finite nonnegative whole numbers at least as large as "
+                "the assigned counts."
+            )
+        if single_gene and np.array_equal(library, self.totals):
+            raise ValueError(
+                "Provide full-library counts. These totals match only the selected gene."
+            )
+        return library
 
-    def cp10k(self, matrix):
+    def cp10k(self, matrix, *, obs=None, library_key=None):
         """Average per-observation normalised expression, ignoring empty libraries."""
-        library = self.library_size(matrix)
+        library = self.library_size(matrix, obs=obs, library_key=library_key)
         keep = (library > 0) & (self.codes >= 0)
         values = 1e4 * self.totals[keep] / library[keep]
         sums = _pool(values[:, None], np.ones(len(values)), self.codes[keep], len(self.groups))

@@ -1,0 +1,106 @@
+:root {
+  --ink: #19364c;
+  --muted: #506b7e;
+  --line: #dce6eb;
+  --teal: #006c74;
+}
+[data-testid="stHeader"] {background: transparent; height: 2rem}
+[data-testid="stMainBlockContainer"] {
+  padding: 2rem clamp(1.6rem, 3.6vw, 4.5rem) 4rem;
+  max-width: 1410px;
+}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {gap: .94rem}
+[data-testid="stSidebar"] {border-right: 1px solid var(--line)}
+[data-testid="stSidebarUserContent"] {padding: .75rem 0 1.5rem}
+[data-testid="stSidebarHeader"] {height: 1.25rem}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .76rem}
+[data-testid="stSidebar"] [data-testid="stImage"] {margin: 0 0 .45rem}
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] span {
+  font-size: 13px;
+  font-weight: 580;
+  color: #355369;
+}
+[data-testid="stWidgetLabel"] {min-height: 1.3rem}
+[data-baseweb="select"] > div, [data-baseweb="input"] {font-size: 15px}
+[data-testid="stButton"] button, [data-testid="stDownloadButton"] button,
+[data-testid="stPopover"] button {min-height: 40px; background: white}
+[data-testid="stDownloadButton"] button p, [data-testid="stButton"] button p,
+[data-testid="stPopover"] button p, [data-testid="stExpander"] summary p {font-size: 14px}
+.st-key-python button, .st-key-open_local button {color: var(--teal); border-color: #b6d6d9}
+.st-key-python button {color: white; background: var(--teal); border-color: var(--teal)}
+.st-key-python button:hover, .st-key-python button:focus {color: white; background: #005a61}
+[data-testid="stPopoverBody"]:has([data-testid="stCode"]) {width: min(94vw, 600px)}
+[data-testid="stCaptionContainer"] p, .sideinfo, .caption {
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.48;
+}
+.rail {
+  font-size: 11px;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--teal);
+  margin: 3px 0 -3px;
+}
+.foot {display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px}
+.foot i {height: 7px; width: 7px; background: #249081; border-radius: 50%}
+.foot span {margin-left: auto}
+.identity h1 {
+  font-size: clamp(26px, 2.25vw, 33px);
+  color: var(--ink);
+  font-weight: 670;
+  letter-spacing: -.038em;
+  padding: 0;
+  line-height: 1.16;
+}
+.identity p {color: var(--muted); font-size: 15px; line-height: 1.5; margin: 3px 0 0}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.18fr;
+  padding: 13px 0;
+  border: 1px solid #e3ecef;
+  border-radius: 12px;
+  background: #f5f9fa;
+  font-variant-numeric: tabular-nums;
+}
+.numbers > div {
+  padding: 0 clamp(12px, 1.5vw, 25px);
+  border-left: 1px solid #d6e4e9;
+  align-content: center;
+}
+.numbers > div:first-child {border: none}
+.statname {font-size: 13px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere}
+.numbers b {font-weight: 640; letter-spacing: -.03em; font-size: 23px; color: var(--ink); line-height: 1.25}
+.statnote {display: inline-block; font-size: 13px; color: var(--teal); padding-left: 9px}
+.fraction {display: flex; height: 4px; background: #dae4e8; border-radius: 5px; overflow: hidden; margin-top: 4px}
+.st-key-figure [data-testid="stImage"] {margin: 0 auto}
+.caption {text-align: center; padding-bottom: 15px; border-bottom: 1px solid var(--line)}
+@media (max-width: 1210px) {
+  [data-testid="stMainBlockContainer"] {padding: 2.2rem 1.45rem 3rem}
+  .numbers {padding: 11px 0}
+  .numbers > div {padding: 0 13px}
+  .statnote {padding: 0; display: block; font-size: 12px}
+  .numbers b {font-size: 20px}
+  .st-key-tools [data-testid="stHorizontalBlock"] {gap: .45rem}
+}
+@media (max-width: 1040px) {
+  .st-key-selection [data-testid="stColumn"] {min-width: 42%}
+  .st-key-tools [data-testid="stColumn"] {min-width: 100%}
+  .st-key-tools [data-testid="stHorizontalBlock"] {justify-content: flex-start}
+  .statname {font-size: 12px}
+}
+@media (max-width: 690px) {
+  [data-testid="stMainBlockContainer"] {padding: 3rem 1rem}
+  .numbers {grid-template-columns: repeat(2, 1fr); row-gap: 13px}
+  .numbers > div:nth-child(3) {border: none}
+  .st-key-selection [data-testid="stColumn"] {flex: 1 1 43%; width: auto}
+  .st-key-selection [data-testid="stHorizontalBlock"] {gap: .65rem}
+  .caption {text-align: left}
+}
+.identity, .numbers, .caption, .sideinfo, .foot, .rail, .identity h1, .identity p {
+  font-family: Arial, sans-serif;
+}
+.identity h1 {margin: 0}
+.numbers > div {align-content: start; padding-top: 1px}
+.numbers .fraction {margin-bottom: -2px}
