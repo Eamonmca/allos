@@ -23,7 +23,16 @@ from allos.dashboard._figures import (
     render,
 )
 from allos.dashboard._profiles import LOCAL
-from allos.dashboard._workspace import choice, cohort, gene_data, init, pretty, signature, token
+from allos.dashboard._workspace import (
+    choice,
+    cohort,
+    gene_data,
+    init,
+    open_file,
+    pretty,
+    signature,
+    token,
+)
 from allos.pl._style import ISOFORM_COLORS, OTHER
 
 ASSETS = Path(__file__).parent
@@ -95,7 +104,7 @@ def options(a, ranked, opt, config, tag, n):
     selected = st.multiselect(
         "Choose transcripts",
         ranked,
-        default=[i for i in chosen if i in ranked],
+        default=None if "ids_" + tag in st.session_state else [i for i in chosen if i in ranked],
         placeholder="Automatic ranking",
         key="ids_" + tag,
         help="Explicit IDs override the number of top transcripts. Order is preserved.",
@@ -411,26 +420,6 @@ def show_plot(a, gene, ids, opt, usage, notes, key, tools):
     notes.extend(messages)
 
 
-def open_help():
-    st.html("<h1>Open a transcript matrix</h1>")
-    st.markdown("""
-Enter the path to a transcript-level **.h5ad** file in the sidebar. Allos reads the selected gene directly from disk.
-
-| Input | What to choose |
-| --- | --- |
-| Counts | Raw integer counts in a layer such as `counts`, or in `.X` |
-| Gene | A column of symbols in `.var`, e.g. `gene_symbol` or `gene_name` |
-| Transcript | Unique IDs in `.var_names` or a separate column |
-| Optional annotations | Matching GTF, stored Allos models, UMAP or spatial coordinates |
-
-You can also open a file from your terminal.
-""")
-    st.code("allos dashboard transcripts.h5ad --gtf models.gtf.gz", language="bash")
-    st.caption(
-        "The source file stays on the machine running Allos. The dashboard opens it read-only."
-    )
-
-
 def main():
     st.set_page_config(
         page_title="Allos · Transcript explorer",
@@ -462,7 +451,16 @@ def main():
             st.error(str(e))
             session = None
     if not session:
-        open_help()
+        open_file()
+        return
+    if not mask.any():
+        # Keep the active gene and view while the user changes a selection.
+        for name in list(st.session_state):
+            if name.startswith(("gene_", "view_", "top_", "ids_")):
+                st.session_state[name] = st.session_state[name]
+        st.info(
+            "No observations match the selected groups and filters. Choose other groups or clear the filters in the sidebar."
+        )
         return
     group = state["groupby"]
     rep = state["replicate"]
@@ -535,7 +533,14 @@ def main():
         with settings.popover("Options", icon=":material/tune:", width="stretch"):
             ids = options(a, ranked, state, config, tag, top)
     if state["transcripts"]:
-        st.caption("Manual selection · " + " · ".join(ids))
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.caption("Pinned transcripts · " + " · ".join(ids))
+            st.button(
+                "Use top transcripts",
+                type="tertiary",
+                on_click=st.session_state.update,
+                args=({"ids_" + tag: []},),
+            )
     if view not in ("Group map", "Read evidence"):
         stats(a, gene, state, usage, ids)
     with st.sidebar:

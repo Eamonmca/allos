@@ -104,3 +104,11 @@
 .identity h1 {margin: 0}
 .numbers > div {align-content: start; padding-top: 1px}
 .numbers .fraction {margin-bottom: -2px}
+[class*="st-key-pick_"] button {
+  color: #00636b;
+  background: #e6f4f3;
+  border-color: #b7d9d8;
+}
+.sideinfo {overflow-wrap:anywhere}
+.st-key-file_form {max-width:780px}
+[data-testid="stDialog"] [data-testid="stCaptionContainer"] p {color:#405c70; opacity:1}

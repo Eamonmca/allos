@@ -182,7 +182,7 @@ def python_code(call, opt):
                 lines.append('adata = adata[adata.obs["region"] != "Outside"].copy()')
             lines.append(f"adata = adata[:, adata.var['gene_symbol'] == {gene!r}].copy()")
         tests = [
-            f"adata.obs[{k!r}].astype(str).isin({v!r})"
+            f"adata.obs[{k!r}].notna() & adata.obs[{k!r}].astype(str).isin({v!r})"
             for k, v in opt.get("filters", {}).items()
             if v
         ]

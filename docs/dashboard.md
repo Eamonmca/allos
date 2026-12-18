@@ -29,7 +29,7 @@ The example panels ship with Allos. They cover a small selection of genes. Selec
 
 ## Bring your own data
 
-Select **Open H5AD** and enter a path, or pass it directly.
+Select **Open H5AD**, enter paths on the machine running Allos and choose **Open dataset**. You can also pass a path directly.
 
 ```bash
 allos dashboard transcripts.h5ad --gtf models.gtf.gz \
@@ -42,7 +42,7 @@ Omit flags you do not need. For older files with symbols stored in `gene_id` and
 allos dashboard legacy.h5ad --layer X --gene-column gene_id --gene Myl6
 ```
 
-Check **Count mapping** and **Preview .var** before interpreting a new file.
+Check **Data settings** and **Preview .var** before interpreting a new file.
 
 | Input | Expected contents |
 | --- | --- |
@@ -53,7 +53,13 @@ Check **Count mapping** and **Preview .var** before interpreting a new file.
 | Structures | Stored Allos models or an optional matching GTF, plain or gzip. An external GTF takes priority. Check transcript versions if models are missing. |
 | Maps | Optional coordinates in `.obsm`, such as `X_umap` or `spatial`. Choose the coordinate key in the sidebar. |
 
-Use **Filter columns** to combine metadata filters. Values within a filter are alternatives. Observations must satisfy every active filter and have a group label. **Visible groups** further limits the cohort. Leave it empty to keep all groups. Selecting a replicate enables the replicate plot and table. Observations without a replicate label still contribute to pooled counts.
+### Compare groups
+
+Choose **Group by**, then tick groups on or off in the sidebar. The numbers next to each group count observations after metadata filters, regardless of which gene is displayed. Hover over a row and click **Only** to start with one group. Tick a second one to compare them. **Show all** restores every group while keeping your metadata filters.
+
+For long lists, type in **Find groups** or open **Choose groups**. The larger table shows observation counts and, when available, the number of distinct replicates. Search, select matches, or invert the selection. **Apply selection** updates the plot once. **Cancel** discards your draft.
+
+Under **Additional filters**, choose one or more metadata columns and labels. Labels within one column are alternatives. Observations must match every filtered column and have a group label. A group with zero matches stays selected so it can reappear when you change the filter. **Clear filters** restores the full labelled cohort. Choosing a **Replicate** enables the replicate plot and table. Observations without a replicate label still contribute to pooled counts.
 
 ### Read the numbers
 

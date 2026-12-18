@@ -220,7 +220,7 @@ def _resolve_labels(var, gene_col, gtf):
         pairs = pd.DataFrame({"id": stable, "symbol": symbols})
         known = pairs[stable.ne("") & symbols.ne("")].drop_duplicates()
         unique = known[~known.id.duplicated(keep=False)].set_index("id").symbol
-        symbols.loc[gap] = stable[gap].map(unique).fillna("")
+        symbols.loc[gap] = stable[gap].map(unique).astype(object).fillna("")
 
     # ID-only groups already have a safe lookup key. Only read models at startup
     # when there is no grouping at all for some transcript.

@@ -49,9 +49,10 @@ def test_example_with_visible_groups(monkeypatch, tmp_path):
     app = _start(monkeypatch, tmp_path, source="e18")
     view = _widget(app.selectbox, "View")
     assert view.value == "Heatmap"
-    view.select("Replicates")
     groups = ["Cycling RG", "Radial glia"]
-    _widget(app.multiselect, "Visible groups").set_value(groups).run()
+    # AppTest runs Python only. Apply the selection the browser sends to the dialog.
+    app.session_state["groups_e18_cell_type"] = groups
+    view.select("Replicates").run()
     usage = _replay(app)
     assert set(usage.gene_symbol) == {"Clta"}
     assert set(usage.cell_type) == set(groups)
